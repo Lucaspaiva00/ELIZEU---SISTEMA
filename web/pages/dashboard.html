@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard Financeiro | Elian Sigs</title>
     <link rel="stylesheet" href="../css/app.css">
-    <link rel="stylesheet" href="../css/dashboard.css?v=assistente-1">
+    <link rel="stylesheet" href="../css/dashboard.css?v=assistente-2">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 </head>
 
@@ -55,14 +55,8 @@
                 <div class="dashboard-panel dashboard-panel-visao-geral" id="painel-visao-geral" role="tabpanel" aria-labelledby="aba-visao-geral" tabindex="0">
                 <section class="dashboard-card assistente-financeiro" aria-labelledby="tituloAssistenteFinanceiro">
                     <h2 id="tituloAssistenteFinanceiro">Assistente financeiro</h2>
-                    <form id="formAssistenteFinanceiro">
-                        <label class="assistente-financeiro-label" for="perguntaFinanceira">Pergunte sobre o lucro deste mês ou informe o número de uma venda.</label>
-                        <div class="assistente-financeiro-campo">
-                            <input class="form-control" id="perguntaFinanceira" type="text" placeholder="Quanto lucrei na venda #5?" required maxlength="180" autocomplete="off">
-                            <button class="btn btn-primary" type="submit">Perguntar</button>
-                        </div>
-                    </form>
-                    <p id="respostaFinanceira" class="assistente-financeiro-resposta" role="status" aria-atomic="true"></p>
+                    <p class="assistente-financeiro-label">Analise o lucro de uma venda ou do mês e simule mudanças nos custos e preços.</p>
+                    <button class="btn btn-primary" id="abrirAssistenteFinanceiro" type="button" aria-haspopup="dialog">Perguntar ao assistente</button>
                 </section>
                 <section class="financial-kpis" aria-label="Indicadores financeiros">
                     <article class="financial-kpi financial-kpi-primary">
@@ -350,8 +344,29 @@
     <script src="../js/app.js"></script>
     <script src="../js/menu.js"></script>
     <script src="../js/dashboard.js?v=abas-1"></script>
-    <script src="../js/assistente-financeiro.js?v=1"></script>
     <script src="../js/despesas-fixas.js"></script>
+    <dialog id="chatFinanceiro" class="chat-financeiro" aria-labelledby="tituloChatFinanceiro">
+        <header class="chat-financeiro-cabecalho">
+            <h2 id="tituloChatFinanceiro">Assistente financeiro</h2>
+            <button class="btn btn-secondary" id="fecharChatFinanceiro" type="button">Fechar</button>
+        </header>
+        <div class="chat-financeiro-historico" id="historicoFinanceiro" role="log" aria-label="Conversa" tabindex="0">
+            <p class="chat-financeiro-mensagem">Quer analisar o lucro do mês ou conferir uma venda? Depois da análise, você pode simular mudanças.</p>
+        </div>
+        <div class="chat-financeiro-atalhos" aria-label="Perguntas sugeridas">
+            <button class="btn btn-secondary" type="button" data-pergunta-financeira="Como melhorar o lucro deste mês?">Melhorar lucro do mês</button>
+            <button class="btn btn-secondary" type="button" id="analisarVendaFinanceira">Analisar uma venda</button>
+            <button class="btn btn-secondary" type="button" id="simularEconomiaFinanceira" hidden>Simular redução de 5%</button>
+        </div>
+        <form id="formAssistenteFinanceiro">
+            <label for="perguntaFinanceira">Sua pergunta</label>
+            <div class="chat-financeiro-campo">
+                <input class="form-control" id="perguntaFinanceira" type="text" placeholder="Qual foi o lucro da venda #5?" required maxlength="180" autocomplete="off">
+                <button class="btn btn-primary" type="submit">Enviar</button>
+            </div>
+        </form>
+    </dialog>
+    <script src="../js/assistente-financeiro.js?v=3"></script>
 </body>
 
 </html>

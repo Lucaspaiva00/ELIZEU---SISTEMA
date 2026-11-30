@@ -57,10 +57,6 @@
 .assistente-financeiro { margin-bottom: 20px; }
 .assistente-financeiro h2 { margin-bottom: 8px; color: #1a293d; font-size: 16px; font-weight: 800; }
 .assistente-financeiro-label { display: block; margin-bottom: 8px; color: #475569; font-size: 13px; }
-.assistente-financeiro-campo { display: flex; flex-wrap: wrap; gap: 8px; }
-.assistente-financeiro-campo input { flex: 1 1 230px; min-width: 0; }
-.assistente-financeiro-resposta { color: #26364a; font-size: 14px; line-height: 1.55; white-space: pre-line; }
-.assistente-financeiro-resposta:not(:empty) { margin-top: 12px; }
 
 .chart-container { position: relative; height: 285px; }
 .chart-container-small { height: 230px; }
@@ -262,3 +258,30 @@
 .dashboard-panel #painelDespesasFixas {
     margin-top: 0;
 }
+
+.chat-financeiro {
+    position: fixed;
+    inset: 0 0 0 auto;
+    margin: 0;
+    width: min(100%, 470px);
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 18px;
+    border: 0;
+    background: #fff;
+    color: #26364a;
+    box-shadow: -12px 0 38px rgb(18 34 53 / 18%);
+}
+.chat-financeiro[open] { display: flex; flex-direction: column; gap: 14px; }
+.chat-financeiro::backdrop { background: rgb(18 34 53 / 45%); }
+.chat-financeiro-cabecalho, .chat-financeiro-campo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chat-financeiro-cabecalho h2 { font-size: 18px; }
+.chat-financeiro-historico { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.chat-financeiro-mensagem { align-self: flex-start; max-width: 95%; padding: 10px 12px; border-radius: 12px; background: #f1f5f9; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; }
+.chat-financeiro-mensagem-usuario { align-self: flex-end; background: #e0ebff; }
+.chat-financeiro-mensagem a { display: block; margin-top: 8px; color: #1646a2; text-decoration: underline; }
+.chat-financeiro-atalhos { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-financeiro-atalhos [hidden] { display: none; }
+.chat-financeiro-campo input { flex: 1; min-width: 0; }
+.chat-financeiro form label { display: block; margin-bottom: 5px; font-size: 13px; }
