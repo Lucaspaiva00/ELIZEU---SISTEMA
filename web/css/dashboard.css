@@ -53,6 +53,15 @@
 .dashboard-card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .dashboard-card-header h2 { color: #1a293d; font-size: 16px; font-weight: 800; }
 .dashboard-card-header p { margin-top: 5px; color: #8894a5; font-size: 11px; }
+
+.assistente-financeiro { margin-bottom: 20px; }
+.assistente-financeiro h2 { margin-bottom: 8px; color: #1a293d; font-size: 16px; font-weight: 800; }
+.assistente-financeiro-label { display: block; margin-bottom: 8px; color: #475569; font-size: 13px; }
+.assistente-financeiro-campo { display: flex; flex-wrap: wrap; gap: 8px; }
+.assistente-financeiro-campo input { flex: 1 1 230px; min-width: 0; }
+.assistente-financeiro-resposta { color: #26364a; font-size: 14px; line-height: 1.55; white-space: pre-line; }
+.assistente-financeiro-resposta:not(:empty) { margin-top: 12px; }
+
 .chart-container { position: relative; height: 285px; }
 .chart-container-small { height: 230px; }
 .chart-legend { display: flex; gap: 16px; color: #728096; font-size: 11px; }
