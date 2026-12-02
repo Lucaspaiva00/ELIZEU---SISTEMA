@@ -46,10 +46,16 @@ class CompraService {
         const itens = dados.itens.map((item, indice) => {
             const produtoId = Number(item.produtoId);
             if (!Number.isInteger(produtoId) || produtoId <= 0) throw new Error(`Produto inválido no item ${indice + 1}.`);
-            if (vistos.has(produtoId)) throw new Error("O mesmo produto não deve aparecer duas vezes na mesma compra.");
-            vistos.add(produtoId);
+            const variacaoProdutoId = item.variacaoProdutoId == null ? null : Number(item.variacaoProdutoId);
+            if (variacaoProdutoId !== null && (!Number.isInteger(variacaoProdutoId) || variacaoProdutoId <= 0)) {
+                throw new Error(`Variação inválida no item ${indice + 1}.`);
+            }
+            const chaveEstoque = `${produtoId}:${variacaoProdutoId ?? "principal"}`;
+            if (vistos.has(chaveEstoque)) throw new Error("O mesmo produto ou variação não deve aparecer duas vezes na compra.");
+            vistos.add(chaveEstoque);
             return {
                 produtoId,
+                variacaoProdutoId,
                 quantidade: numeroPositivo(item.quantidade, `Quantidade do item ${indice + 1}`),
                 custoUnitario: numeroPositivo(item.custoUnitario, `Custo do item ${indice + 1}`)
             };

@@ -91,13 +91,25 @@ function abrirNovaCompra(){
 }
 function fecharCompra(){document.getElementById("modalCompra").classList.remove("active");}
 
+function opcoesEstoqueCompra() {
+  return produtosCompra.map(produto => {
+    const nome = escCompra(produto.nome);
+    const principal = `<option value="${produto.id}" data-custo="${Number(produto.ultimoCusto || produto.custoMedio || 0)}">${escCompra(produto.codigo)} — ${nome} | Estoque principal: ${Number(produto.estoqueAtual || 0)}</option>`;
+    const variacoes = (produto.variacoes || []).map(variacao => {
+      const detalhes = [variacao.sku, variacao.tamanho, variacao.saida, variacao.descricao].filter(Boolean).join(" · ");
+      return `<option value="${produto.id}:${variacao.id}" data-custo="${Number(variacao.precoCusto || 0)}">${nome} — ${escCompra(detalhes)} | Estoque: ${Number(variacao.estoqueAtual || 0)}</option>`;
+    }).join("");
+    return principal + variacoes;
+  }).join("");
+}
+
 function adicionarItemCompra(){
   const id=++sequenciaItemCompra;
   const div=document.createElement("div");
   div.className="purchase-item";
   div.dataset.item=id;
   div.innerHTML=`
-    <div class="form-group produto-col"><label>Produto</label><select class="form-control item-produto" onchange="preencherCustoCompra(this);recalcularCompra()"><option value="">Selecione...</option>${produtosCompra.map(p=>`<option value="${p.id}" data-custo="${Number(p.ultimoCusto||p.custoMedio||0)}">${escCompra(p.codigo)} — ${escCompra(p.nome)} | Estoque: ${Number(p.estoqueAtual||0)}</option>`).join("")}</select></div>
+    <div class="form-group produto-col"><label>Produto ou variação</label><select class="form-control item-produto" onchange="preencherCustoCompra(this);recalcularCompra()"><option value="">Selecione...</option>${opcoesEstoqueCompra()}</select></div>
     <div class="form-group"><label>Qtd.</label><input type="number" min="0.001" step="0.001" class="form-control item-qtd" value="1" oninput="recalcularCompra()"></div>
     <div class="form-group"><label>Custo unit.</label><input type="number" min="0.01" step="0.01" class="form-control item-custo" value="0" oninput="recalcularCompra()"></div>
     <div class="form-group"><label>Total</label><input class="form-control item-total" value="R$ 0,00" readonly></div>
@@ -105,14 +117,18 @@ function adicionarItemCompra(){
   document.getElementById("itensCompra").appendChild(div);
 }
 function removerItemCompra(btn){const itens=document.querySelectorAll(".purchase-item");if(itens.length<=1){mostrarMensagem("A compra precisa ter ao menos um item.");return;}btn.closest(".purchase-item").remove();recalcularCompra();}
-function preencherCustoCompra(sel){const opt=sel.selectedOptions[0];const custo=Number(opt?.dataset?.custo||0);if(custo>0)sel.closest(".purchase-item").querySelector(".item-custo").value=custo.toFixed(2);}
+function preencherCustoCompra(sel){const opt=sel.selectedOptions[0];const custo=Number(opt?.dataset?.custo||0);sel.closest(".purchase-item").querySelector(".item-custo").value=custo.toFixed(2);}
 
 function obterItensCompra(){
-  return [...document.querySelectorAll(".purchase-item")].map(el=>({
-    produtoId:Number(el.querySelector(".item-produto").value),
-    quantidade:Number(el.querySelector(".item-qtd").value),
-    custoUnitario:Number(el.querySelector(".item-custo").value)
-  }));
+  return [...document.querySelectorAll(".purchase-item")].map(el => {
+    const [produtoId, variacaoProdutoId] = el.querySelector(".item-produto").value.split(":");
+    return {
+      produtoId: Number(produtoId),
+      variacaoProdutoId: variacaoProdutoId ? Number(variacaoProdutoId) : null,
+      quantidade: Number(el.querySelector(".item-qtd").value),
+      custoUnitario: Number(el.querySelector(".item-custo").value)
+    };
+  });
 }
 
 function recalcularCompra(){
