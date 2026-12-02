@@ -1,5 +1,6 @@
 let clientes = [];
 let clienteEditandoId = null;
+let consultaCnpj = null;
 let paginaAtualClientes = 1;
 const clientesPorPagina = 20;
 let atualizacaoAutomaticaClientesTimer = null;
@@ -8,8 +9,8 @@ const modalCliente = document.getElementById("modalCliente");
 const formCliente = document.getElementById("formCliente");
 
 document.addEventListener("DOMContentLoaded", async () => {
-    await carregarClientes();
     configurarEventosFormulario();
+    await carregarClientes();
     iniciarAtualizacaoAutomaticaClientes();
     abrirNovoClientePorUrl();
 });
@@ -157,99 +158,64 @@ async function carregarClientes(opcoes = {}) {
 function configurarEventosFormulario() {
     const campoCnpj = document.getElementById("cpfCnpj");
 
-    campoCnpj.addEventListener("blur", buscarCnpj);
+    const tipoPessoa = document.getElementById("tipoPessoa");
 
-    campoCnpj.addEventListener("input", (e) => {
-        const cnpj = e.target.value.replace(/\D/g, "");
-
-        if (cnpj.length === 14) {
-            buscarCnpj();
-        }
-    });
+    campoCnpj.addEventListener("blur", () => buscarCnpj());
+    campoCnpj.addEventListener("input", () => buscarCnpj());
+    tipoPessoa.addEventListener("change", () => buscarCnpj());
+    document.getElementById("btnBuscarCnpj").addEventListener("click", () => buscarCnpj(true));
 }
 
-async function buscarCnpj() {
+async function buscarCnpj(manual = false) {
+    const tipoPessoa = document.getElementById("tipoPessoa");
+    const campoCnpj = document.getElementById("cpfCnpj");
+    const cnpj = somenteDigitos(campoCnpj.value);
 
-    const tipoPessoa = document.getElementById("tipoPessoa").value;
-
-    if (tipoPessoa !== "JURIDICA") {
+    if (cnpj.length !== 14 || (!manual && tipoPessoa.value !== "JURIDICA")) {
+        consultaCnpj = null;
+        if (manual) mostrarMensagem("Informe os 14 dígitos do CNPJ para consultar.");
         return;
     }
 
-    const cnpj = document
-        .getElementById("cpfCnpj")
-        .value
-        .replace(/\D/g, "");
-
-    if (cnpj.length !== 14) {
-        return;
-    }
+    if (consultaCnpj?.cnpj === cnpj && (consultaCnpj.pendente || !manual)) return;
+    const consulta = { cnpj, pendente: true };
+    consultaCnpj = consulta;
+    const aindaAtual = () => consultaCnpj === consulta
+        && somenteDigitos(campoCnpj.value) === cnpj
+        && modalCliente.classList.contains("active");
 
     try {
-
         const resposta = await fetch(
-            `https://brasilapi.com.br/api/cnpj/v1/${cnpj}`
+            `https://brasilapi.com.br/api/cnpj/v1/${cnpj}`,
+            { signal: AbortSignal.timeout(10000) }
         );
-
         if (!resposta.ok) {
-
-            mostrarMensagem("CNPJ não encontrado.");
-
+            if (aindaAtual()) mostrarMensagem(resposta.status === 404
+                ? "CNPJ não encontrado. Confira o número informado."
+                : "Consulta de CNPJ indisponível neste momento. Tente novamente ou preencha os dados manualmente.");
             return;
-
         }
 
         const empresa = await resposta.json();
+        if (!aindaAtual()) return;
 
-        console.log(empresa);
-
-        preencherCampo("nome", empresa.razao_social || "");
-
-        preencherCampo(
-            "nomeFantasia",
-            empresa.nome_fantasia || ""
-        );
-
-        preencherCampo(
-            "telefone",
-            empresa.ddd_telefone_1 || ""
-        );
-
-        preencherCampo(
-            "email",
-            empresa.email || ""
-        );
-
-        preencherCampo(
-            "cep",
-            empresa.cep || ""
-        );
-
-        preencherCampo(
-            "numero",
-            empresa.numero || ""
-        );
-
-        preencherCampo(
-            "complemento",
-            empresa.complemento || ""
-        );
-
-        if (empresa.cep && typeof window.consultarCepCliente === "function") {
-            await window.consultarCepCliente({
-                forcar: true,
-                sobrescrever: true
-            });
-        }
-
+        tipoPessoa.value = "JURIDICA";
+        preencherCampo("nome", empresa.razao_social);
+        preencherCampo("nomeFantasia", empresa.nome_fantasia);
+        preencherCampo("telefone", empresa.ddd_telefone_1);
+        preencherCampo("email", empresa.email);
+        preencherCampo("cep", empresa.cep);
+        preencherCampo("numero", empresa.numero);
+        preencherCampo("complemento", empresa.complemento);
+        preencherCampo("endereco", empresa.logradouro);
+        preencherCampo("bairro", empresa.bairro);
+        preencherCampo("cidade", empresa.municipio);
+        preencherCampo("estado", empresa.uf);
     } catch (erro) {
-
-        console.error(erro);
-
-        mostrarMensagem("Erro ao consultar CNPJ.");
-
+        if (aindaAtual()) mostrarMensagem("Não foi possível consultar o CNPJ. Tente novamente ou preencha o cadastro manualmente.");
+    } finally {
+        consulta.pendente = false;
     }
-
 }
 
 function textoLimpo(valor) {
@@ -644,6 +610,7 @@ function proximaPaginaClientes() {
 }
 
 function abrirModal() {
+    consultaCnpj = null;
     clienteEditandoId = null;
     formCliente.reset();
 
@@ -657,6 +624,7 @@ function abrirModal() {
 }
 
 function fecharModal() {
+    consultaCnpj = null;
     modalCliente.classList.remove("active");
     formCliente.reset();
     clienteEditandoId = null;
@@ -717,6 +685,7 @@ async function salvarCliente() {
 }
 
 function editarCliente(id) {
+    consultaCnpj = null;
     const cliente = clientes.find((item) => item.id === id);
 
     if (!cliente) {
