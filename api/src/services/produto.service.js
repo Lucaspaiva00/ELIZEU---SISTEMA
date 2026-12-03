@@ -88,7 +88,7 @@ class ProdutoService {
         const margemLucroPadrao = Number(dados.margemLucroPadrao ?? 0);
 
         if (!Number.isFinite(margemLucroPadrao) || margemLucroPadrao < 0 || margemLucroPadrao >= 100) {
-            throw new Error("A margem desejada deve estar entre 0% e 99,99%.");
+            throw new Error("O acréscimo deve estar entre 0% e 99,99%.");
         }
 
         const estoqueMinimo = Number(dados.estoqueMinimo ?? 0);
