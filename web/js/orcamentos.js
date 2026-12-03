@@ -1418,6 +1418,20 @@ function obterCustoInternoTotal() {
     );
 }
 
+function copiarFreteInternoParaOrcamento() {
+    const totalFrete = custosInternos
+        .filter(custo => custo.categoria === "FRETE")
+        .reduce((total, custo) => total + Number(custo.quantidade || 0) * Number(custo.valorUnitario || 0), 0);
+    if (!Number.isFinite(totalFrete) || totalFrete <= 0) {
+        mostrarMensagem("Adicione um valor em Custos internos → Frete / deslocamento para copiar.");
+        return;
+    }
+
+    document.getElementById("frete").value = totalFrete.toFixed(2);
+    orcamentoAlterado = true;
+    calcularTotais();
+}
+
 function obterCustoItensTotal() {
     return itensOrcamento.reduce(
         (total, item) => total + Number(item.quantidade || 0) * Number(item.custoUnitario || 0),
