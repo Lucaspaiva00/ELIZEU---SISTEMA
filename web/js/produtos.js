@@ -847,19 +847,19 @@ function calcularCustoComposicao() {
     );
 }
 
-function margemDesejadaComposicao() {
+function acrescimoComposicao() {
     const campo = document.getElementById("margemLucroPadrao");
     const margem = Number(campo?.value || 0);
     return Number.isFinite(margem) ? Math.max(0, Math.min(margem, 99.99)) : 0;
 }
 
-function calcularPrecoVendaSugerido(custoBase, margem = margemDesejadaComposicao()) {
+function calcularPrecoVendaSugerido(custoBase, acrescimo = acrescimoComposicao()) {
     const custo = Number(custoBase || 0);
     if (!Number.isFinite(custo) || custo <= 0) return 0;
-    if (!Number.isFinite(margem) || margem <= 0) return custo;
-    if (margem >= 100) return 0;
+    if (!Number.isFinite(acrescimo) || acrescimo <= 0) return custo;
+    if (acrescimo >= 100) return 0;
 
-    return Math.round(((custo / (1 - margem / 100)) + Number.EPSILON) * 100) / 100;
+    return Math.round(((custo * (1 + acrescimo / 100)) + Number.EPSILON) * 100) / 100;
 }
 
 function atualizarResumoComposicao() {
@@ -874,7 +874,7 @@ function atualizarResumoComposicao() {
 
 function aplicarCustoComposicaoNasVariacoes() {
     const custoBase = calcularCustoComposicao();
-    const margem = margemDesejadaComposicao();
+    const margem = acrescimoComposicao();
     const precoSugerido = calcularPrecoVendaSugerido(custoBase, margem);
 
     if (!composicao.length) {
@@ -896,7 +896,7 @@ function aplicarCustoComposicaoNasVariacoes() {
     mostrarMensagem(
         margem > 0
             ? `Custo ${moeda(custoBase)} e preço sugerido ${moeda(precoSugerido)} aplicados às variações.`
-            : `Custo base de ${moeda(custoBase)} aplicado às variações. Informe uma margem para calcular o preço de venda.`
+            : `Custo base de ${moeda(custoBase)} aplicado às variações. Informe um acréscimo para calcular o preço de venda.`
     );
 }
 
@@ -1101,7 +1101,7 @@ function validarProduto(produto) {
     }
 
     if (!Number.isFinite(produto.margemLucroPadrao) || produto.margemLucroPadrao < 0 || produto.margemLucroPadrao >= 100) {
-        throw new Error("A margem desejada deve estar entre 0% e 99,99%.");
+        throw new Error("O acréscimo deve estar entre 0% e 99,99%.");
     }
 
     if (!Number.isFinite(produto.estoqueMinimo) || produto.estoqueMinimo < 0) {
