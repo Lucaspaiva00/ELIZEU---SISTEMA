@@ -22,6 +22,43 @@ function adicionarMeses(data, meses) {
     return resultado;
 }
 
+async function movimentarVariacao(tx, item, { empresaId, usuarioId, observacoes, cancelar = false }) {
+    const variacao = await tx.variacaoProduto.findFirst({
+        where: {
+            id: item.variacaoProdutoId,
+            produtoId: item.produtoId,
+            produto: { empresaId },
+            ...(cancelar ? {} : { ativo: true })
+        }
+    });
+    if (!variacao) throw new Error("A variação selecionada não está disponível para este produto.");
+
+    const quantidade = numero(item.quantidade);
+    const saldoAnterior = numero(variacao.estoqueAtual);
+    if (cancelar && saldoAnterior < quantidade) {
+        throw new Error(`Não é possível cancelar: saldo insuficiente na variação ${variacao.sku}.`);
+    }
+
+    const atualizada = await tx.variacaoProduto.update({
+        where: { id: variacao.id },
+        data: { estoqueAtual: cancelar ? { decrement: quantidade } : { increment: quantidade } }
+    });
+    await tx.movimentacaoEstoque.create({
+        data: {
+            empresaId,
+            variacaoProdutoId: variacao.id,
+            itemCompraId: item.id,
+            responsavelId: usuarioId || null,
+            tipo: cancelar ? "AJUSTE_SAIDA" : "ENTRADA",
+            origem: cancelar ? "CANCELAMENTO" : "COMPRA",
+            quantidade,
+            saldoAnterior,
+            saldoPosterior: atualizada.estoqueAtual,
+            observacoes
+        }
+    });
+}
+
 class CompraRepository {
     async proximoNumero(tx, empresaId) {
         const ultima = await tx.compra.findFirst({
@@ -52,7 +89,7 @@ class CompraRepository {
             where,
             include: {
                 fornecedor: true,
-                itens: { include: { produto: true } },
+                itens: { include: { produto: true, variacaoProduto: true } },
                 contasPagar: {
                     select: {
                         id: true,
@@ -78,6 +115,8 @@ class CompraRepository {
                 itens: {
                     include: {
                         produto: true,
+                        variacaoProduto: true,
+                        movimentacoesVariacao: { orderBy: { criadoEm: "desc" }, take: 3 },
                         movimentacoesEstoque: {
                             orderBy: { criadoEm: "desc" },
                             take: 3
@@ -107,7 +146,12 @@ class CompraRepository {
                     estoqueAtual: true,
                     estoqueMinimo: true,
                     ultimoCusto: true,
-                    custoMedio: true
+                    custoMedio: true,
+                    variacoes: {
+                        where: { ativo: true },
+                        select: { id: true, sku: true, descricao: true, tamanho: true, saida: true, estoqueAtual: true, precoCusto: true },
+                        orderBy: { sku: "asc" }
+                    }
                 },
                 orderBy: { nome: "asc" }
             })
@@ -164,8 +208,27 @@ class CompraRepository {
                 }
             });
 
-            const itensCriados = [];
             for (const item of dados.itens) {
+                const itemCompra = await tx.itemCompra.create({
+                    data: {
+                        compraId: compra.id,
+                        produtoId: item.produtoId,
+                        variacaoProdutoId: item.variacaoProdutoId,
+                        quantidade: item.quantidade,
+                        custoUnitario: item.custoUnitario,
+                        total: arredondar2(item.quantidade * item.custoUnitario)
+                    }
+                });
+
+                if (item.variacaoProdutoId) {
+                    await movimentarVariacao(tx, itemCompra, {
+                        empresaId: dados.empresaId,
+                        usuarioId: dados.usuarioId,
+                        observacoes: `Compra #${numeroCompra} - ${fornecedor.nomeFantasia || fornecedor.nome}`
+                    });
+                    continue;
+                }
+
                 const produto = mapaProdutos.get(item.produtoId);
                 const estoqueAnterior = numero(produto.estoqueAtual);
                 const custoMedioAnterior = numero(produto.custoMedio || produto.ultimoCusto);
@@ -173,16 +236,6 @@ class CompraRepository {
                 const novoCustoMedio = novoEstoque > 0
                     ? arredondar2(((estoqueAnterior * custoMedioAnterior) + (item.quantidade * item.custoUnitario)) / novoEstoque)
                     : item.custoUnitario;
-
-                const itemCompra = await tx.itemCompra.create({
-                    data: {
-                        compraId: compra.id,
-                        produtoId: item.produtoId,
-                        quantidade: item.quantidade,
-                        custoUnitario: item.custoUnitario,
-                        total: arredondar2(item.quantidade * item.custoUnitario)
-                    }
-                });
 
                 const produtoAtualizado = await tx.produto.update({
                     where: { id: item.produtoId },
@@ -207,7 +260,6 @@ class CompraRepository {
                         observacoes: `Compra #${numeroCompra} - ${fornecedor.nomeFantasia || fornecedor.nome}`
                     }
                 });
-                itensCriados.push(itemCompra);
             }
 
             const contasPagar = [];
@@ -252,11 +304,11 @@ class CompraRepository {
                 where: { id: compra.id },
                 include: {
                     fornecedor: true,
-                    itens: { include: { produto: true } },
+                    itens: { include: { produto: true, variacaoProduto: true } },
                     contasPagar: { orderBy: { parcelaNumero: "asc" } }
                 }
             });
-        }, { timeout: 20000 });
+        }, { timeout: 20000, isolationLevel: "Serializable" });
     }
 
     async cancelar(id, empresaId, usuarioId, motivo) {
@@ -265,7 +317,7 @@ class CompraRepository {
                 where: { id, empresaId },
                 include: {
                     fornecedor: true,
-                    itens: { include: { produto: true } },
+                    itens: { include: { produto: true, variacaoProduto: true } },
                     contasPagar: true
                 }
             });
@@ -276,6 +328,7 @@ class CompraRepository {
             }
 
             for (const item of compra.itens) {
+                if (item.variacaoProdutoId) continue;
                 const saldoAtual = numero(item.produto.estoqueAtual);
                 const quantidade = numero(item.quantidade);
                 if (saldoAtual < quantidade) {
@@ -285,6 +338,15 @@ class CompraRepository {
 
             for (const item of compra.itens) {
                 const quantidade = numero(item.quantidade);
+                if (item.variacaoProdutoId) {
+                    await movimentarVariacao(tx, item, {
+                        empresaId,
+                        usuarioId,
+                        cancelar: true,
+                        observacoes: `Cancelamento da compra #${compra.numero}. ${motivo}`
+                    });
+                    continue;
+                }
                 const saldoAnterior = numero(item.produto.estoqueAtual);
                 const atualizado = await tx.produto.update({
                     where: { id: item.produtoId },
@@ -324,11 +386,11 @@ class CompraRepository {
                 where: { id: compra.id },
                 include: {
                     fornecedor: true,
-                    itens: { include: { produto: true } },
+                    itens: { include: { produto: true, variacaoProduto: true } },
                     contasPagar: { orderBy: { parcelaNumero: "asc" } }
                 }
             });
-        }, { timeout: 20000 });
+        }, { timeout: 20000, isolationLevel: "Serializable" });
     }
 
     async resumoFornecedor(fornecedorId, empresaId) {
@@ -340,7 +402,7 @@ class CompraRepository {
         const [compras, contas] = await Promise.all([
             prisma.compra.findMany({
                 where: { empresaId, fornecedorId, status: "CONFIRMADA" },
-                include: { itens: { include: { produto: true } } },
+                include: { itens: { include: { produto: true, variacaoProduto: true } } },
                 orderBy: { dataCompra: "desc" }
             }),
             prisma.contaPagar.findMany({

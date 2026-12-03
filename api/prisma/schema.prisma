@@ -511,6 +511,7 @@ model VariacaoProduto {
 
   itensOrcamento       ItemOrcamento[]
   itensVenda           ItemVenda[]
+  itensCompra          ItemCompra[]
   itensTabelaPreco     ItemTabelaPreco[]
   movimentacoesEstoque MovimentacaoEstoque[]
 
@@ -807,16 +808,22 @@ model ItemCompra {
   produtoId Int
   produto Produto @relation(fields: [produtoId], references: [id])
 
+  variacaoProdutoId Int?
+  variacaoProduto VariacaoProduto? @relation(fields: [variacaoProdutoId], references: [id], onDelete: Restrict)
+
   quantidade Decimal @db.Decimal(12, 3)
   custoUnitario Decimal @db.Decimal(12, 2)
   total Decimal @db.Decimal(14, 2)
 
   movimentacoesEstoque MovimentacaoEstoqueProduto[]
 
+  movimentacoesVariacao MovimentacaoEstoque[]
+
   criadoEm DateTime @default(now())
 
   @@index([compraId])
   @@index([produtoId])
+  @@index([variacaoProdutoId])
 }
 
 // =====================================================
@@ -1355,6 +1362,9 @@ model MovimentacaoEstoque {
   itemVendaId Int?
   itemVenda   ItemVenda? @relation(fields: [itemVendaId], references: [id], onDelete: SetNull)
 
+  itemCompraId Int?
+  itemCompra ItemCompra? @relation(fields: [itemCompraId], references: [id], onDelete: SetNull)
+
   responsavelId Int?
   responsavel   Usuario? @relation("MovimentoEstoqueResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
 
@@ -1372,6 +1382,7 @@ model MovimentacaoEstoque {
   @@index([empresaId, dataMovimentacao])
   @@index([variacaoProdutoId, dataMovimentacao])
   @@index([vendaId])
+  @@index([itemCompraId])
 }
 
 // =====================================================

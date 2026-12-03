@@ -290,6 +290,7 @@ class ProdutoRepository {
                         select: {
                             itensOrcamento: true,
                             itensVenda: true,
+                            itensCompra: true,
                             itensTabelaPreco: true,
                             movimentacoesEstoque: true
                         }
@@ -331,7 +332,7 @@ class ProdutoRepository {
                 const referenciada = Object.values(variacaoAtual._count).some((total) => total > 0);
 
                 if (referenciada) {
-                    // Mantém a variação apenas para preservar histórico de orçamento/venda.
+                    // Preserva o histórico dos registros que referenciam esta variação.
                     await tx.variacaoProduto.update({
                         where: { id: variacaoAtual.id },
                         data: { ativo: false }
