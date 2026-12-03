@@ -2073,7 +2073,8 @@ async function gerarPdfOrcamento(id) {
     quadroImpressao.style.position = "fixed";
     quadroImpressao.style.right = "0";
     quadroImpressao.style.bottom = "0";
-    quadroImpressao.style.width = "1px";
+    // A4 (210 mm) menos as duas margens laterais de 11 mm.
+    quadroImpressao.style.width = "188mm";
     quadroImpressao.style.height = "1px";
     quadroImpressao.style.border = "0";
     quadroImpressao.style.opacity = "0";
@@ -2991,7 +2992,12 @@ async function gerarPdfOrcamento(id) {
 
         @media print {
             body { margin: 0; }
-            .pagina { min-height: 0; }
+            .pagina {
+                width: 188mm;
+                zoom: var(--escala-orcamento, 1);
+            }
+            .tabela-itens thead { display: table-header-group; }
+            .tabela-itens tr { break-inside: avoid; }
             /* O rodapé fica na margem da impressão e não cria uma página vazia
                quando o orçamento inclui observações. */
             .rodape {
@@ -3360,7 +3366,9 @@ async function gerarPdfOrcamento(id) {
             </table>
         </section>
 
-        <footer class="rodape">
+    </div>
+
+    <footer class="rodape">
             <div>
                 Gerado em
                 ${dataHoraBrPdf(new Date())}
@@ -3371,8 +3379,7 @@ async function gerarPdfOrcamento(id) {
             <div>
                 Documento gerado eletronicamente
             </div>
-        </footer>
-    </div>
+    </footer>
 
 </body>
 </html>
@@ -3404,7 +3411,15 @@ async function gerarPdfOrcamento(id) {
             setTimeout(() => {
                 try {
                     document.title = nomeArquivoPdf;
-                    if (alvo.document) alvo.document.title = nomeArquivoPdf;
+                    alvo.document.title = nomeArquivoPdf;
+                    const pagina = alvo.document.querySelector(".pagina");
+                    const altura = pagina.getBoundingClientRect().height;
+                    // A4 menos as margens verticais e 1 mm de folga para arredondamento.
+                    const alturaUtil = 274 * 96 / 25.4;
+                    const escala = alturaUtil / altura;
+                    if (escala >= 0.9 && escala < 1) {
+                        pagina.style.setProperty("--escala-orcamento", String(escala));
+                    }
                     alvo.focus();
                     alvo.print();
                 } catch (erro) {
