@@ -2998,16 +2998,7 @@ async function gerarPdfOrcamento(id) {
             }
             .tabela-itens thead { display: table-header-group; }
             .tabela-itens tr { break-inside: avoid; }
-            /* O rodapé fica na margem da impressão e não cria uma página vazia
-               quando o orçamento inclui observações. */
-            .rodape {
-                position: fixed;
-                left: 0;
-                right: 0;
-                bottom: -7mm;
-                margin: 0;
-                background: #ffffff;
-            }
+            .rodape { margin-top: 3mm; break-inside: avoid; }
         }
     </style>
 </head>
@@ -3366,9 +3357,7 @@ async function gerarPdfOrcamento(id) {
             </table>
         </section>
 
-    </div>
-
-    <footer class="rodape">
+        <footer class="rodape">
             <div>
                 Gerado em
                 ${dataHoraBrPdf(new Date())}
@@ -3379,7 +3368,8 @@ async function gerarPdfOrcamento(id) {
             <div>
                 Documento gerado eletronicamente
             </div>
-    </footer>
+        </footer>
+    </div>
 
 </body>
 </html>
