@@ -1,7 +1,15 @@
 let fornecedores = [];
 let fornecedorEditandoId = null;
+let consultaCnpjFornecedor = null;
 
-document.addEventListener("DOMContentLoaded", carregarFornecedores);
+document.addEventListener("DOMContentLoaded", () => {
+    const documento = document.getElementById("fornecedorCpfCnpj");
+    documento.addEventListener("input", () => buscarCnpjFornecedor());
+    documento.addEventListener("blur", () => buscarCnpjFornecedor());
+    document.getElementById("fornecedorTipoPessoa").addEventListener("change", () => buscarCnpjFornecedor());
+    document.getElementById("btnBuscarCnpjFornecedor").addEventListener("click", () => buscarCnpjFornecedor(true));
+    carregarFornecedores();
+});
 
 function escF(valor) {
     return String(valor ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
@@ -41,14 +49,70 @@ function campoF(id) { return document.getElementById(id)?.value?.trim() || ""; }
 function optF(id) { const v=campoF(id); return v || null; }
 function setF(id,v) { const el=document.getElementById(id); if(el) el.value=v ?? ""; }
 
+async function buscarCnpjFornecedor(manual = false) {
+    const documento = () => campoF("fornecedorCpfCnpj").replace(/\D/g, "");
+    const cnpj = documento();
+
+    if (cnpj.length !== 14 || (!manual && campoF("fornecedorTipoPessoa") !== "JURIDICA")) {
+        consultaCnpjFornecedor = null;
+        if (manual) mostrarMensagem("Informe os 14 dígitos do CNPJ para consultar.");
+        return;
+    }
+
+    if (consultaCnpjFornecedor?.cnpj === cnpj && (consultaCnpjFornecedor.pendente || !manual)) return;
+    const consulta = { cnpj, pendente: true };
+    consultaCnpjFornecedor = consulta;
+    const atual = () => consultaCnpjFornecedor === consulta && documento() === cnpj
+        && document.getElementById("modalFornecedor").classList.contains("active");
+    const indisponivel = "Consulta de CNPJ indisponível. Tente novamente ou preencha os dados manualmente.";
+
+    try {
+        const resposta = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, {
+            signal: AbortSignal.timeout(10000)
+        });
+        if (!resposta.ok) {
+            if (atual()) mostrarMensagem(resposta.status === 404
+                ? "CNPJ não encontrado. Confira o número informado."
+                : indisponivel);
+            return;
+        }
+
+        const empresa = await resposta.json();
+        if (!atual()) return;
+
+        setF("fornecedorTipoPessoa", "JURIDICA");
+        const campos = {
+            fornecedorNome: empresa.razao_social,
+            fornecedorNomeFantasia: empresa.nome_fantasia,
+            fornecedorTelefone: empresa.ddd_telefone_1,
+            fornecedorEmail: empresa.email,
+            fornecedorCep: empresa.cep,
+            fornecedorEndereco: empresa.logradouro,
+            fornecedorNumero: empresa.numero,
+            fornecedorComplemento: empresa.complemento,
+            fornecedorBairro: empresa.bairro,
+            fornecedorCidade: empresa.municipio,
+            fornecedorEstado: empresa.uf
+        };
+        for (const [id, valor] of Object.entries(campos)) {
+            if (String(valor ?? "").trim()) setF(id, valor);
+        }
+    } catch {
+        if (atual()) mostrarMensagem(indisponivel);
+    } finally {
+        consulta.pendente = false;
+    }
+}
+
 function abrirModalFornecedor() {
+    consultaCnpjFornecedor = null;
     fornecedorEditandoId = null;
     document.getElementById("formFornecedor").reset();
     document.getElementById("fornecedorTipoPessoa").value = "JURIDICA";
     document.getElementById("tituloModalFornecedor").textContent = "Cadastro de Fornecedor";
     document.getElementById("modalFornecedor").classList.add("active");
 }
-function fecharModalFornecedor() { document.getElementById("modalFornecedor").classList.remove("active"); fornecedorEditandoId=null; }
+function fecharModalFornecedor() { consultaCnpjFornecedor = null; document.getElementById("modalFornecedor").classList.remove("active"); fornecedorEditandoId=null; }
 
 function payloadFornecedor() {
     return {
@@ -75,6 +139,7 @@ async function salvarFornecedor() {
 
 function editarFornecedor(id) {
     const f=fornecedores.find(x=>x.id===id); if(!f) return;
+    consultaCnpjFornecedor = null;
     fornecedorEditandoId=id;
     const mapa={fornecedorTipoPessoa:f.tipoPessoa,fornecedorNome:f.nome,fornecedorNomeFantasia:f.nomeFantasia,fornecedorCpfCnpj:f.cpfCnpj,fornecedorInscricaoEstadual:f.inscricaoEstadual,fornecedorEmail:f.email,fornecedorTelefone:f.telefone,fornecedorCelular:f.celular,fornecedorCep:f.cep,fornecedorEndereco:f.endereco,fornecedorNumero:f.numero,fornecedorComplemento:f.complemento,fornecedorBairro:f.bairro,fornecedorCidade:f.cidade,fornecedorEstado:f.estado,fornecedorPixTipo:f.pixTipo,fornecedorPixChave:f.pixChave,fornecedorBancoNome:f.bancoNome,fornecedorBancoAgencia:f.bancoAgencia,fornecedorBancoConta:f.bancoConta,fornecedorObservacoes:f.observacoes};
     Object.entries(mapa).forEach(([id,v])=>setF(id,v));
