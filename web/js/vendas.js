@@ -499,6 +499,20 @@ async function visualizarVenda(id) {
     document.getElementById("modalVenda").classList.add("active");
 }
 
+async function gerarPdfComercialVendaAtual() {
+    if (!vendaAtualId) return;
+
+    try {
+        const resposta = await get(`/vendas/${vendaAtualId}`);
+        if (!resposta?.sucesso) {
+            return mostrarMensagem(resposta?.mensagem || "Venda não encontrada.");
+        }
+        await imprimirDocumentoComercial(resposta.venda, "venda");
+    } catch (erro) {
+        mostrarMensagem(erro.message || "Não foi possível gerar o PDF da venda.");
+    }
+}
+
 function fecharVenda() {
     document.getElementById("modalVenda").classList.remove("active");
     vendaAtualId = null;
