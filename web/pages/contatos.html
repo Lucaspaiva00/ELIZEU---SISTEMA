@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cadastro unificado | Elian Sigs</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+</head>
+<body>
+<div class="wrapper">
+    <div id="sidebar"></div>
+    <main class="main">
+        <div id="topbar"></div>
+        <section class="content">
+            <div class="page-header">
+                <h1 class="page-title">Cadastro unificado</h1>
+                <button type="button" id="novoContato" class="btn btn-primary">Novo cadastro</button>
+            </div>
+            <div class="card"><div class="card-body">
+                <div class="filters">
+                    <div class="form-group"><label for="buscaContato">Nome ou CPF/CNPJ</label><input id="buscaContato" class="form-control" type="search"></div>
+                    <div class="form-group"><label for="filtroPapel">Papel</label><select id="filtroPapel" class="form-control"><option value="">Todos</option><option value="cliente">Cliente</option><option value="fornecedor">Fornecedor</option><option value="ambos">Ambos</option></select></div>
+                </div>
+                <p id="statusContatos" role="status"></p>
+                <div class="table-responsive"><table class="table">
+                    <thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Papéis</th><th>Ações</th></tr></thead>
+                    <tbody id="listaContatos"></tbody>
+                </table></div>
+            </div></div>
+        </section>
+    </main>
+</div>
+<dialog id="modalContato" aria-labelledby="tituloContato" style="width:min(820px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:24px;margin:auto;border:1px solid #cdd7df;border-radius:12px;">
+    <form id="formContato">
+        <h2 id="tituloContato">Cadastro</h2>
+        <fieldset class="form-group">
+            <legend>Papéis do cadastro</legend>
+            <label><input type="checkbox" id="papelCliente"> Cliente</label>
+            <label><input type="checkbox" id="papelFornecedor"> Fornecedor</label>
+        </fieldset>
+        <div class="form-grid form-grid-2">
+                <div class="form-group"><label for="contato-cpfCnpj">CPF / CNPJ</label><input id="contato-cpfCnpj" name="cpfCnpj" class="form-control" required><button type="button" id="buscarCnpjContato" class="btn btn-light">Buscar CNPJ</button></div>
+                <div class="form-group"><label for="contato-nome">Nome ou razão social</label><input id="contato-nome" name="nome" class="form-control" required></div>
+                <div class="form-group"><label for="contato-nomeFantasia">Nome fantasia</label><input id="contato-nomeFantasia" name="nomeFantasia" class="form-control"></div>
+                <div class="form-group"><label for="contato-inscricaoEstadual">Inscrição estadual</label><input id="contato-inscricaoEstadual" name="inscricaoEstadual" class="form-control"></div>
+                <div class="form-group"><label for="contato-telefone">Telefone</label><input id="contato-telefone" name="telefone" class="form-control"></div>
+                <div class="form-group"><label for="contato-celular">Celular</label><input id="contato-celular" name="celular" class="form-control"></div>
+                <div class="form-group"><label for="contato-email">E-mail</label><input id="contato-email" name="email" class="form-control"></div>
+                <div class="form-group"><label for="contato-cep">CEP</label><input id="contato-cep" name="cep" class="form-control"></div>
+                <div class="form-group"><label for="contato-endereco">Endereço</label><input id="contato-endereco" name="endereco" class="form-control"></div>
+                <div class="form-group"><label for="contato-numero">Número</label><input id="contato-numero" name="numero" class="form-control"></div>
+                <div class="form-group"><label for="contato-complemento">Complemento</label><input id="contato-complemento" name="complemento" class="form-control"></div>
+                <div class="form-group"><label for="contato-bairro">Bairro</label><input id="contato-bairro" name="bairro" class="form-control"></div>
+                <div class="form-group"><label for="contato-cidade">Cidade</label><input id="contato-cidade" name="cidade" class="form-control"></div>
+                <div class="form-group"><label for="contato-estado">UF</label><input id="contato-estado" name="estado" class="form-control" maxlength="2"></div>
+        </div>
+        <p id="statusContato" role="status"></p>
+        <div class="page-actions">
+            <button type="button" id="fecharContato" class="btn btn-light">Fechar</button>
+            <button type="submit" class="btn btn-primary">Salvar cadastro</button>
+        </div>
+    </form>
+</dialog>
+<script src="../js/layout.js"></script>
+<script src="../js/api.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/menu.js"></script>
+<script src="../js/consulta-cnpj.js?v=1"></script>
+<script src="../js/contatos.js?v=1"></script>
+</body>
+</html>
