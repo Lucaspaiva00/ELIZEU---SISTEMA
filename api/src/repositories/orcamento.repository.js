@@ -1,3 +1,4 @@
+const { validarPrecosMinimos } = require("../utils/precoMinimo");
 const { Prisma } = require("@prisma/client");
 const prisma = require("../config/prisma");
 
@@ -53,31 +54,35 @@ function arredondar(valor) {
     return Math.round((Number(valor) + Number.EPSILON) * 100) / 100;
 }
 
-async function prepararItensComCusto(tx, itens) {
+async function prepararItensComCusto(tx, itens, empresaId, desconto) {
+    const precos = [];
     const preparados = [];
     let custoItensTotal = 0;
 
     for (const item of itens) {
         let custoUnitario = 0;
+        let produto;
 
         if (item.tipo === "SERVICO") {
-            const variacao = await tx.variacaoServico.findUnique({
-                where: { id: item.variacaoServicoId },
+            const variacao = await tx.variacaoServico.findFirst({
+                where: { id: item.variacaoServicoId, servico: { empresaId } },
                 select: { id: true, precoCusto: true }
             });
 
             if (!variacao) throw new Error("Uma das variações de serviço não existe mais.");
             custoUnitario = Number(variacao.precoCusto || 0);
         } else {
-            const variacao = await tx.variacaoProduto.findUnique({
-                where: { id: item.variacaoProdutoId },
-                select: { id: true, precoCusto: true }
+            const variacao = await tx.variacaoProduto.findFirst({
+                where: { id: item.variacaoProdutoId, produto: { empresaId } },
+                select: { id: true, precoCusto: true, produto: { select: { nome: true, custoComposicao: true, margemLucroPadrao: true } } }
             });
 
             if (!variacao) throw new Error("Uma das variações de produto não existe mais.");
+            produto = variacao.produto;
             custoUnitario = Number(variacao.precoCusto || 0);
         }
 
+        precos.push({ item, produto });
         const quantidade = Number(item.quantidade);
         custoItensTotal += quantidade * custoUnitario;
 
@@ -87,6 +92,7 @@ async function prepararItensComCusto(tx, itens) {
         });
     }
 
+    validarPrecosMinimos(precos, desconto);
     return {
         itens: preparados,
         custoItensTotal: arredondar(custoItensTotal)
@@ -148,8 +154,13 @@ class OrcamentoRepository {
                 orderBy: { numero: "desc" }
             });
 
-            const numero = ultimo ? ultimo.numero + 1 : 1;
-            const custos = await prepararItensComCusto(tx, dados.itens);
+            const ultimaVenda = await tx.venda.findFirst({
+                where: { empresaId: dados.empresaId },
+                orderBy: { numero: "desc" },
+                select: { numero: true }
+            });
+            const numero = Math.max(ultimo?.numero || 0, ultimaVenda?.numero || 0) + 1;
+            const custos = await prepararItensComCusto(tx, dados.itens, dados.empresaId, dados.desconto);
             const resumo = calcularResumo(dados, custos.custoItensTotal);
 
             const orcamento = await tx.orcamento.create({
@@ -205,7 +216,7 @@ class OrcamentoRepository {
 
     async atualizar(id, dados) {
         return prisma.$transaction(async (tx) => {
-            const custos = await prepararItensComCusto(tx, dados.itens);
+            const custos = await prepararItensComCusto(tx, dados.itens, dados.empresaId, dados.desconto);
             const resumo = calcularResumo(dados, custos.custoItensTotal);
 
             await tx.orcamento.update({
@@ -270,12 +281,14 @@ class OrcamentoRepository {
                 if (!orcamento.itens.length) throw new Error("O orçamento não possui itens.");
                 if (Number(orcamento.total) <= 0) throw new Error("O total do orçamento deve ser maior que zero.");
 
-                const ultimaVenda = await tx.venda.findFirst({
-                    where: { empresaId: dados.empresaId },
-                    orderBy: { numero: "desc" }
+                const numeroVenda = orcamento.numero;
+                const vendaComMesmoNumero = await tx.venda.findFirst({
+                    where: { empresaId: dados.empresaId, numero: numeroVenda },
+                    select: { id: true }
                 });
-
-                const numeroVenda = ultimaVenda ? ultimaVenda.numero + 1 : 1;
+                if (vendaComMesmoNumero) {
+                    throw new Error("O número deste orçamento antigo já pertence a outra venda. Crie um novo orçamento com esses itens antes de aprovar.");
+                }
 
                 const venda = await tx.venda.create({
                     data: {

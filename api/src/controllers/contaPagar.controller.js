@@ -43,6 +43,15 @@ class ContaPagarController {
         }
     }
 
+    async contatos(req, res) {
+        try {
+            const contatos = await contaPagarService.contatos(req.usuario.empresaId);
+            return res.json({ sucesso: true, contatos });
+        } catch {
+            return res.status(500).json({ sucesso: false, mensagem: "Não foi possível carregar os contatos." });
+        }
+    }
+
     async resumo(req, res) {
         try {
             const resumo = await contaPagarService.resumo(
