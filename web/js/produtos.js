@@ -889,15 +889,9 @@ function aplicarCustoComposicaoNasVariacoes() {
 
     variacoes.forEach((variacao) => {
         variacao.precoCusto = custoBase;
-        if (margem > 0) variacao.precoVenda = precoSugerido;
     });
-
     renderizarVariacoes();
-    mostrarMensagem(
-        margem > 0
-            ? `Custo ${moeda(custoBase)} e preço sugerido ${moeda(precoSugerido)} aplicados às variações.`
-            : `Custo base de ${moeda(custoBase)} aplicado às variações. Informe um acréscimo para calcular o preço de venda.`
-    );
+    mostrarMensagem(`Custo aplicado às variações. Preço mínimo sugerido: ${moeda(precoSugerido)}. Informe o preço de venda em cada variação e salve.`);
 }
 
 function alternarCodigoAutomatico() {

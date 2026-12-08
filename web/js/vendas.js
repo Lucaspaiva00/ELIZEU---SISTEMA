@@ -494,6 +494,14 @@ async function visualizarVenda(id) {
     btnEditar.hidden = v.status !== "FATURADA" || !window.temPermissao?.("vendas.faturar");
     btnEditar.style.display = btnEditar.hidden ? "none" : "inline-flex";
     btnEditar.onclick = () => abrirEdicaoVenda(v.id, btnEditar);
+    const btnCustos = document.getElementById("btnEditarCustosVenda");
+    btnCustos.hidden = btnEditar.hidden;
+    btnCustos.style.display = btnEditar.hidden ? "none" : "inline-flex";
+    btnCustos.onclick = async () => {
+        await abrirEdicaoVenda(v.id, btnCustos);
+        const campo = document.getElementById("adicionarCustoEdicaoVenda");
+        if (campo.closest("dialog")?.open) campo.focus();
+    };
     document.getElementById("btnFaturarVenda").style.display = v.status === "CONFIRMADA" ? "inline-flex" : "none";
     document.getElementById("btnCancelarVenda").style.display = v.status === "CONFIRMADA" ? "inline-flex" : "none";
     document.getElementById("modalVenda").classList.add("active");

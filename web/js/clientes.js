@@ -185,18 +185,11 @@ async function buscarCnpj(manual = false) {
         && modalCliente.classList.contains("active");
 
     try {
-        const resposta = await fetch(
-            `https://brasilapi.com.br/api/cnpj/v1/${cnpj}`,
-            { signal: AbortSignal.timeout(10000) }
-        );
-        if (!resposta.ok) {
-            if (aindaAtual()) mostrarMensagem(resposta.status === 404
-                ? "CNPJ não encontrado. Confira o número informado."
-                : "Consulta de CNPJ indisponível neste momento. Tente novamente ou preencha os dados manualmente.");
+        const empresa = await consultarDadosCnpj(cnpj);
+        if (!empresa) {
+            if (aindaAtual()) mostrarMensagem("CNPJ não encontrado. Confira o número informado.");
             return;
         }
-
-        const empresa = await resposta.json();
         if (!aindaAtual()) return;
 
         tipoPessoa.value = "JURIDICA";

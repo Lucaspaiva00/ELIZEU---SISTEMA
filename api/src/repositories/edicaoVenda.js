@@ -1,3 +1,4 @@
+const { validarPrecosMinimos } = require("../utils/precoMinimo");
 const { Prisma, FormaPagamento, PeriodicidadeParcela } = require("@prisma/client");
 
 const Decimal = Prisma.Decimal;
@@ -235,6 +236,11 @@ async function editarVenda(tx, venda, entrada, usuarioId, helpers) {
         !atual || !iguais(atual, item, ["descricao", "quantidade", "valorUnitario", "desconto", "variacaoProdutoId", "variacaoServicoId"]));
     const fiscalMudou = itensFiscaisMudaram || financeiroMudou || +dataVenda !== +venda.dataVenda
         || !iguais(venda, dados, ["desconto", "frete", "outrasDespesas"]);
+    const precoMudou = itens.length !== venda.itens.length || itens.some(({ atual, dados: item }) =>
+        !atual || !iguais(atual, item, ["quantidade", "valorUnitario", "desconto", "variacaoProdutoId", "variacaoServicoId"]));
+    if (precoMudou || !iguais(venda, dados, ["desconto"])) {
+        validarPrecosMinimos(itens.map(({ produto, dados: item }) => ({ produto, item })), desconto);
+    }
     if (fiscalMudou && [venda.notaFiscal, venda.notaFiscalServico].some(nota => nota && nota.status !== "CANCELADA")) {
         throw new Error("A venda tem um registro fiscal ativo. Regularize a nota na aba Fiscal antes de alterar os dados da emissão.");
     }

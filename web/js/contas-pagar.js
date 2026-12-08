@@ -4,10 +4,13 @@ let contasFinanceiras = [];
 let categoriasFinanceiras = [];
 let centrosCusto = [];
 let temporizadorBusca;
+let contatosDespesa = [];
+let ultimaConsultaPagar = 0;
+let fornecedorSelecionado;
 
 const formasPagamento = {
     "": "Não informada", DINHEIRO: "Dinheiro", PIX: "Pix",
-    CARTAO_CREDITO: "Cartão de crédito", CARTAO_DEBITO: "Cartão de débito",
+    CARTAO_CREDITO: "Cartão de crédito", CARTAO_DEBITO: "Cartão de débito", DEBITO_EM_CONTA: "Débito em conta",
     BOLETO: "Boleto", TRANSFERENCIA: "Transferência", CHEQUE: "Cheque",
     CREDITO_LOJA: "Crédito da loja", OUTRO: "Outro"
 };
@@ -47,6 +50,34 @@ async function inicializar() {
     await carregarContasFinanceiras();
     await carregarCadastrosFinanceiros();
     await carregarDados();
+    carregarContatosDespesa();
+}
+
+async function carregarContatosDespesa() {
+    try {
+        const resposta = await get("/contas-pagar/contatos");
+        if (!resposta?.sucesso) return;
+        contatosDespesa = resposta.contatos || [];
+        document.getElementById("contatoDespesa").innerHTML = '<option value="">Preencher manualmente</option>'
+            + contatosDespesa.map((contato, i) => `<option value="${i}">${escapar(contato.nome)} — ${escapar(contato.papeis.join(" / "))}${contato.documento ? ` · ${escapar(contato.documento)}` : ""}</option>`).join("");
+    } catch (erro) {
+        console.warn("Contatos da despesa indisponíveis:", erro);
+    }
+}
+
+function aplicarPeriodoPagar(periodo) {
+    if (!periodo) {
+        document.getElementById("filtroInicio").value = "";
+        document.getElementById("filtroFim").value = "";
+        atualizarFiltros();
+        return;
+    }
+    const agora = new Date();
+    const ano = agora.getFullYear();
+    const mes = agora.getMonth() - (periodo === "anterior" ? 1 : 0);
+    document.getElementById("filtroInicio").value = dataInput(periodo === "hoje" ? agora : new Date(ano, mes, 1));
+    document.getElementById("filtroFim").value = dataInput(periodo === "hoje" ? agora : new Date(ano, mes + 1, 0));
+    atualizarFiltros();
 }
 
 async function carregarCadastrosFinanceiros() {
@@ -61,12 +92,41 @@ function configurarEventos() {
     document.getElementById("formConta").addEventListener("submit", salvarConta);
     document.getElementById("formPagar").addEventListener("submit", registrarPagamento);
     document.getElementById("filtroStatus").addEventListener("change", atualizarFiltros);
-    document.getElementById("filtroInicio").addEventListener("change", atualizarFiltros);
-    document.getElementById("filtroFim").addEventListener("change", atualizarFiltros);
+    for (const id of ["filtroInicio", "filtroFim"]) {
+        document.getElementById(id).addEventListener("change", () => {
+            document.getElementById("periodoPagar").value = "";
+            atualizarFiltros();
+        });
+    }
+    document.getElementById("periodoPagar").addEventListener("change", evento => aplicarPeriodoPagar(evento.target.value));
+    document.getElementById("filtrarVencendoHoje").addEventListener("click", () => {
+        document.getElementById("filtroStatus").value = "EM_ABERTO";
+        document.getElementById("filtroBusca").value = "";
+        document.getElementById("periodoPagar").value = "hoje";
+        aplicarPeriodoPagar("hoje");
+        document.querySelector("#filtroStatus").scrollIntoView({ block: "center" });
+    });
+    document.getElementById("contatoDespesa").addEventListener("change", evento => {
+        if (evento.target.value === "") {
+            fornecedorSelecionado = null;
+            return;
+        }
+        const contato = contatosDespesa[Number(evento.target.value)];
+        if (!contato) return;
+        fornecedorSelecionado = contato.fornecedorId;
+        document.getElementById("fornecedorNome").value = contato.nome;
+        document.getElementById("fornecedorDocumento").value = contato.documento || "";
+    });
     document.getElementById("filtroBusca").addEventListener("input", () => {
         clearTimeout(temporizadorBusca);
         temporizadorBusca = setTimeout(atualizarFiltros, 350);
     });
+    for (const id of ["fornecedorNome", "fornecedorDocumento"]) {
+        document.getElementById(id).addEventListener("input", () => {
+            document.getElementById("contatoDespesa").value = "";
+            fornecedorSelecionado = null;
+        });
+    }
     document.getElementById("gerarMultiplos").addEventListener("change", alternarGeracao);
     document.getElementById("periodicidadeParcelas").addEventListener("change", atualizarGeracao);
     document.getElementById("modoGeracao").addEventListener("change", atualizarGeracao);
@@ -91,11 +151,13 @@ function montarQuery() {
 }
 
 async function carregarDados() {
+    const consulta = ++ultimaConsultaPagar;
     try {
         const resumoQuery = new URLSearchParams();
         if (document.getElementById("filtroInicio").value) resumoQuery.set("vencimentoInicio", document.getElementById("filtroInicio").value);
         if (document.getElementById("filtroFim").value) resumoQuery.set("vencimentoFim", document.getElementById("filtroFim").value);
         const [listagem, resumo] = await Promise.all([get(`/contas-pagar?${montarQuery()}`), get(`/contas-pagar/resumo?${resumoQuery}`)]);
+        if (consulta !== ultimaConsultaPagar) return;
         if (!listagem?.sucesso) throw new Error(listagem?.mensagem || "Erro ao carregar contas a pagar.");
         contasPagar = listagem.contasPagar || [];
         renderizarTabela(contasPagar);
@@ -146,9 +208,10 @@ function renderizarPaginacao(paginacao = {}) {
 }
 
 function irParaPagina(pagina) { if (pagina < 1) return; paginaAtual = pagina; carregarDados(); }
-function limparFiltros() { ["filtroBusca", "filtroStatus", "filtroInicio", "filtroFim"].forEach(id => document.getElementById(id).value = ""); atualizarFiltros(); }
+function limparFiltros() { ["filtroBusca", "filtroStatus", "filtroInicio", "filtroFim", "periodoPagar"].forEach(id => document.getElementById(id).value = ""); atualizarFiltros(); }
 
 function abrirModalConta() {
+    fornecedorSelecionado = undefined;
     document.getElementById("formConta").reset();
     document.getElementById("contaId").value = "";
     document.getElementById("tituloModalConta").textContent = "Nova despesa";
@@ -179,6 +242,7 @@ async function editarConta(id) {
     const resposta = await get(`/contas-pagar/${id}`);
     if (!resposta?.sucesso) { mostrarAviso(resposta?.mensagem || "Conta não encontrada.", "error"); return; }
     const titulo = resposta.contaPagar;
+    fornecedorSelecionado = undefined;
     document.getElementById("formConta").reset();
     document.getElementById("contaId").value = titulo.id;
     document.getElementById("tituloModalConta").textContent = "Editar despesa";
@@ -198,6 +262,7 @@ async function salvarConta(evento) {
     const id = document.getElementById("contaId").value;
     const multiplos = !id && document.getElementById("gerarMultiplos").checked;
     const payload = {
+        fornecedorId: fornecedorSelecionado,
         fornecedorNome: document.getElementById("fornecedorNome").value.trim() || null,
         fornecedorDocumento: document.getElementById("fornecedorDocumento").value.trim() || null,
         descricao: document.getElementById("descricao").value.trim(), numeroDocumento: document.getElementById("numeroDocumento").value.trim() || null,

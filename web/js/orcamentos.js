@@ -31,6 +31,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         carregarServicos(),
         carregarOrcamentos()
     ]);
+    restaurarRascunhoCadastroAuxiliar();
 });
 
 window.addEventListener("message", async (evento) => {
@@ -107,6 +108,16 @@ function abrirCadastroAuxiliarOrcamento(tipo) {
         return mostrarMensagem(`Seu usuário não possui permissão para cadastrar ${configuracao.nome}.`);
     }
 
+    if (modalOrcamento.classList.contains("active")) {
+        const campos = Array.from(formOrcamento.elements)
+            .filter(campo => campo.id && !campo.disabled && !["button", "submit", "file"].includes(campo.type))
+            .map(campo => [campo.id, campo.type === "checkbox" ? campo.checked : campo.value]);
+        try {
+            sessionStorage.setItem("elian:rascunho-orcamento", JSON.stringify({
+                usuarioId: usuarioAtualLocal()?.id, campos, itensOrcamento, custosInternos, orcamentoEditandoId
+            }));
+        } catch { /* A abertura em outra aba também mantém o formulário atual. */ }
+    }
     const novaAba = window.open(configuracao.pagina, "_blank");
 
     if (!novaAba) {
@@ -114,6 +125,36 @@ function abrirCadastroAuxiliarOrcamento(tipo) {
     }
 
     catalogoOrcamentoPrecisaAtualizar = true;
+}
+
+function restaurarRascunhoCadastroAuxiliar() {
+    let rascunho;
+    try {
+        const salvo = sessionStorage.getItem("elian:rascunho-orcamento");
+        if (salvo) rascunho = JSON.parse(salvo);
+    } catch { return; }
+    const usuarioId = usuarioAtualLocal()?.id;
+    if (!usuarioId || rascunho?.usuarioId !== usuarioId || !Array.isArray(rascunho.campos)) return;
+
+    abrirModalOrcamento();
+    orcamentoEditandoId = rascunho.orcamentoEditandoId;
+    if (orcamentoEditandoId) {
+        document.querySelector("#modalOrcamento .modal-title").textContent = "Editar Orçamento";
+    }
+    for (const [id, valor] of rascunho.campos) {
+        const campo = document.getElementById(id);
+        if (!campo || campo.form !== formOrcamento) continue;
+        if (campo.type === "checkbox") campo.checked = Boolean(valor);
+        else campo.value = valor;
+    }
+    const clienteId = Number(document.getElementById("clienteId").value);
+    if (clienteId) selecionarClienteOrcamento(clienteId);
+    itensOrcamento = rascunho.itensOrcamento || [];
+    custosInternos = rascunho.custosInternos || [];
+    renderizarItens();
+    renderizarCustosInternos();
+    calcularTotais();
+    orcamentoAlterado = true;
 }
 
 async function atualizarCatalogoOrcamento() {
@@ -550,6 +591,7 @@ async function fecharModalOrcamento(forcar = false) {
     }
 
     modalOrcamento.classList.remove("active");
+    try { sessionStorage.removeItem("elian:rascunho-orcamento"); } catch {}
     formOrcamento.reset();
 
     orcamentoEditandoId = null;

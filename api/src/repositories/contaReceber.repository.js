@@ -194,7 +194,7 @@ class ContaReceberRepository {
                 include: includeContaReceberCompleta(),
                 orderBy: [
                     {
-                        dataVencimento: "asc"
+                        dataVencimento: "desc"
                     },
                     {
                         id: "desc"

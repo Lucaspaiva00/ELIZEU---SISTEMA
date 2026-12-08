@@ -183,8 +183,13 @@ async function salvarServico(evento) {
 
     const salvo = resposta.servico;
     fecharModalServico();
-    await carregarServicos();
     notificarCatalogoAtualizado("servico", salvo);
+    if (window.opener && !window.opener.closed && new URLSearchParams(window.location.search).get("origem") === "orcamento") {
+        window.opener.focus();
+        window.close();
+        return;
+    }
+    await carregarServicos();
     mostrarMensagem(`Serviço ${salvo?.codigo ? salvo.codigo + " - " : ""}${salvo?.nome || ""} salvo com sucesso.`);
 }
 

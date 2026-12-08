@@ -5,6 +5,7 @@ const FORMAS_PAGAMENTO = [
     "PIX",
     "CARTAO_CREDITO",
     "CARTAO_DEBITO",
+    "DEBITO_EM_CONTA",
     "BOLETO",
     "TRANSFERENCIA",
     "CHEQUE",
@@ -134,7 +135,7 @@ class ContaPagarService {
 
     async listar(empresaId, filtros) {
         const filtrosNormalizados = {
-            status: filtros.status && STATUS_VALIDOS.includes(filtros.status)
+            status: filtros.status && [...STATUS_VALIDOS, "EM_ABERTO"].includes(filtros.status)
                 ? filtros.status
                 : null,
             busca: filtros.busca?.trim() || null,
@@ -147,6 +148,10 @@ class ContaPagarService {
         await contaPagarRepository.atualizarAtrasados(empresaId);
 
         return contaPagarRepository.listar(empresaId, filtrosNormalizados);
+    }
+
+    contatos(empresaId) {
+        return contaPagarRepository.contatos(empresaId);
     }
 
     async resumo(empresaId, filtros) {

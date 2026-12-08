@@ -154,11 +154,23 @@ async function resolverCategoriaECentroCusto(tx, dados) {
     };
 }
 
+async function resolverFornecedorDespesa(tx, dados) {
+    if (dados.fornecedorId == null) return null;
+    const id = Number(dados.fornecedorId);
+    const fornecedor = Number.isSafeInteger(id) && await tx.fornecedor.findFirst({
+        where: { id, empresaId: dados.empresaId },
+        select: { id: true, nome: true, cpfCnpj: true }
+    });
+    if (!fornecedor) throw new Error("Selecione um fornecedor da empresa.");
+    return fornecedor;
+}
+
 class ContaPagarRepository {
 
     async criar(dados) {
         return prisma.$transaction(async (tx) => {
             const relacionamentos = await resolverCategoriaECentroCusto(tx, dados);
+            const fornecedor = await resolverFornecedorDespesa(tx, dados);
             const grupo = dados.quantidadeParcelas > 1 ? randomUUID() : null;
             const valores = dados.modoGeracao === "RECORRENCIA"
                 ? Array.from(
@@ -183,9 +195,9 @@ class ContaPagarRepository {
                         empresaId: dados.empresaId,
                         categoriaFinanceiraId: relacionamentos.categoriaFinanceiraId,
                         centroCustoId: relacionamentos.centroCustoId,
-                        fornecedorId: dados.fornecedorId ? Number(dados.fornecedorId) : null,
-                        fornecedorNome: dados.fornecedorNome?.trim() || null,
-                        fornecedorDocumento: dados.fornecedorDocumento?.trim() || null,
+                        fornecedorId: fornecedor?.id ?? null,
+                        fornecedorNome: fornecedor?.nome || dados.fornecedorNome?.trim() || null,
+                        fornecedorDocumento: fornecedor?.cpfCnpj || dados.fornecedorDocumento?.trim() || null,
                         descricao: dados.quantidadeParcelas > 1
                             ? `${dados.descricao.trim()} - ${numeroParcela}/${dados.quantidadeParcelas}`
                             : dados.descricao.trim(),
@@ -236,7 +248,9 @@ class ContaPagarRepository {
             empresaId
         };
 
-        if (filtros.status) {
+        if (filtros.status === "EM_ABERTO") {
+            where.status = { in: ["PENDENTE", "PARCIAL", "ATRASADO"] };
+        } else if (filtros.status) {
             where.status = filtros.status;
         }
 
@@ -310,6 +324,29 @@ class ContaPagarRepository {
                 totalPaginas: Math.ceil(total / filtros.limite)
             }
         };
+    }
+
+    async contatos(empresaId) {
+        const select = { id: true, nome: true, nomeFantasia: true, cpfCnpj: true };
+        const [clientes, fornecedores] = await Promise.all([
+            prisma.cliente.findMany({ where: { empresaId, ativo: true }, select }),
+            prisma.fornecedor.findMany({ where: { empresaId, ativo: true }, select })
+        ]);
+        const contatos = new Map();
+        for (const [papel, registros] of [["Cliente", clientes], ["Fornecedor", fornecedores]]) {
+            for (const registro of registros) {
+                const documento = String(registro.cpfCnpj || "").replace(/\D/g, "");
+                const chave = [11, 14].includes(documento.length) ? documento : `${papel}:${registro.id}`;
+                const atual = contatos.get(chave);
+                if (atual) {
+                    if (papel === "Fornecedor") atual.fornecedorId ??= registro.id;
+                    if (!atual.papeis.includes(papel)) atual.papeis.push(papel);
+                } else {
+                    contatos.set(chave, { nome: registro.nome, documento: [11, 14].includes(documento.length) ? registro.cpfCnpj : null, papeis: [papel], fornecedorId: papel === "Fornecedor" ? registro.id : null });
+                }
+            }
+        }
+        return [...contatos.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     }
 
     async resumo(empresaId, filtros) {
@@ -417,6 +454,7 @@ class ContaPagarRepository {
     async atualizar(id, dados) {
         return prisma.$transaction(async (tx) => {
             const relacionamentos = await resolverCategoriaECentroCusto(tx, dados);
+            const fornecedor = await resolverFornecedorDespesa(tx, dados);
 
             return tx.contaPagar.update({
                 where: {
@@ -425,8 +463,9 @@ class ContaPagarRepository {
                 data: {
                     categoriaFinanceiraId: relacionamentos.categoriaFinanceiraId,
                     centroCustoId: relacionamentos.centroCustoId,
-                    fornecedorNome: dados.fornecedorNome?.trim() || null,
-                    fornecedorDocumento: dados.fornecedorDocumento?.trim() || null,
+                    ...(dados.fornecedorId !== undefined ? { fornecedorId: fornecedor?.id ?? null } : {}),
+                    fornecedorNome: fornecedor?.nome || dados.fornecedorNome?.trim() || null,
+                    fornecedorDocumento: fornecedor?.cpfCnpj || dados.fornecedorDocumento?.trim() || null,
                     descricao: dados.descricao.trim(),
                     numeroDocumento: dados.numeroDocumento || null,
                     valorOriginal: dados.valorOriginal,
