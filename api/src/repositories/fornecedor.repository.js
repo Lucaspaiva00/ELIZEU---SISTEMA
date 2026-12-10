@@ -1,8 +1,9 @@
 const prisma = require("../config/prisma");
+const { salvarPapel } = require("../services/contatos.service");
 
 class FornecedorRepository {
     async criar(dados) {
-        return prisma.fornecedor.create({ data: dados });
+        return salvarPapel("fornecedor", dados);
     }
 
     async listar(empresaId) {
@@ -21,7 +22,7 @@ class FornecedorRepository {
     }
 
     async atualizar(id, dados) {
-        return prisma.fornecedor.update({ where: { id }, data: dados });
+        return salvarPapel("fornecedor", dados, id);
     }
 
     async excluir(id) {

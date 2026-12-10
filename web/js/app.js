@@ -152,7 +152,7 @@ function verificarPermissaoPagina(usuario = usuarioAtualLocal()) {
 
 function aplicarPermissoesMenu(usuario = usuarioAtualLocal()) {
     document.querySelectorAll("#sidebar [data-permission]").forEach((elemento) => {
-        const permitido = temPermissao(elemento.dataset.permission, usuario);
+        const permitido = elemento.dataset.permission.split(/\s+/).every(permissao => temPermissao(permissao, usuario));
         const item = elemento.closest("li") || elemento;
         item.hidden = !permitido;
     });

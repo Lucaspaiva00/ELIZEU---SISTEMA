@@ -114,6 +114,16 @@
 
                 </div>
 
+                <details class="card" id="sacMaisIndividual" hidden>
+                    <summary class="card-header">Importar um contato do SacMais pelo número</summary>
+                    <form id="formSacMaisIndividual" class="card-body">
+                        <label for="numeroSacMais">Telefone exatamente como consta no SacMais</label>
+                        <input id="numeroSacMais" class="form-control" type="tel" required>
+                        <button type="submit" class="btn btn-primary">Buscar e importar</button>
+                        <p id="statusSacMaisIndividual" role="status"></p>
+                    </form>
+                </details>
+
                 <div class="card">
 
                     <div class="card-body">
@@ -263,7 +273,7 @@
     <script src="../js/menu.js"></script>
 
     <script src="../js/consulta-cnpj.js?v=1"></script>
-<script src="../js/clientes.js?v=ajustes-dez-1"></script>
+<script src="../js/clientes.js?v=cadastros-e-baixas"></script>
 
 </body>
 

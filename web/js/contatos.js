@@ -5,6 +5,7 @@
     const modal = campos("modalContato");
     const botaoSalvar = form.querySelector("[type=submit]");
     const digitos = valor => String(valor || "").replace(/\D/g, "");
+    const papeis = { cliente: ["papelCliente", "clientes"], fornecedor: ["papelFornecedor", "fornecedores"] };
     let registros = [];
     let editando;
     let formularioAberto = 0;
@@ -14,19 +15,20 @@
         const buscaDocumento = digitos(busca);
         const papel = campos("filtroPapel").value;
         const filtrados = registros.filter(contato => {
+            const ativo = contato.papeis.cliente || contato.papeis.fornecedor;
             const batePapel = papel === "ambos" ? contato.papeis.cliente && contato.papeis.fornecedor
-                : !papel || contato.papeis[papel];
+                : papel === "inativos" ? !ativo : papel ? contato.papeis[papel] : ativo;
             return batePapel && (contato.nome.toLowerCase().includes(busca)
                 || Boolean(buscaDocumento && contato.documento.includes(buscaDocumento)));
         });
         const linhas = filtrados.map(contato => {
             const linha = document.createElement("tr");
-            for (const valor of [contato.nome, contato.cpfCnpj, [contato.papeis.cliente && "Cliente", contato.papeis.fornecedor && "Fornecedor"].filter(Boolean).join(" · ")]) {
+            for (const valor of [contato.nome, contato.chave.includes(":") ? "Sem documento válido" : contato.cpfCnpj, [contato.papeis.cliente && "Cliente", contato.papeis.fornecedor && "Fornecedor"].filter(Boolean).join(" · ") || "Inativo"]) {
                 linha.insertCell().textContent = valor;
             }
             const acao = linha.insertCell();
-            if (contato.conflito || ![11, 14].includes(contato.documento.length)) {
-                acao.textContent = contato.conflito ? "Confira os cadastros duplicados" : "Sem documento válido";
+            if (contato.conflito) {
+                acao.textContent = "Confira os cadastros duplicados";
             } else {
                 const botao = document.createElement("button");
                 botao.type = "button";
@@ -59,14 +61,35 @@
         campos("tituloContato").textContent = contato ? "Editar cadastro" : "Novo cadastro";
         campos("statusContato").textContent = "";
         for (const campo of form.querySelectorAll("input[name]")) campo.value = contato?.[campo.name] ?? "";
-        campos("contato-cpfCnpj").readOnly = Boolean(contato);
-        campos("buscarCnpjContato").hidden = Boolean(contato);
-        campos("papelCliente").checked = !contato || Boolean(contato.papeis.cliente);
-        campos("papelFornecedor").checked = Boolean(contato?.papeis.fornecedor);
-        campos("papelCliente").disabled = Boolean(contato?.papeis.cliente);
-        campos("papelFornecedor").disabled = Boolean(contato?.papeis.fornecedor);
+        const semDocumento = contato?.chave.includes(":");
+        const documento = campos("contato-cpfCnpj");
+        if (semDocumento) documento.value = "";
+        documento.required = !semDocumento;
+        documento.readOnly = Boolean(contato && !semDocumento);
+        campos("buscarCnpjContato").hidden = documento.readOnly;
+        for (const [papel, [id, permissao]] of Object.entries(papeis)) {
+            const controle = campos(id);
+            controle.checked = contato ? Boolean(contato.papeis[papel]) : papel === "cliente" && window.temPermissao?.("clientes.criar");
+            controle.disabled = contato?.papeis[papel]
+                ? !window.temPermissao?.(`${permissao}.excluir`)
+                : !window.temPermissao?.(`${permissao}.${contato?.versoes[papel] ? "editar" : "criar"}`);
+            for (const campo of campos(`dados-${papel}`).querySelectorAll("[data-campo]")) {
+                campo.value = contato?.dadosPorPapel[papel]?.[campo.dataset.campo] ?? "";
+            }
+        }
+        atualizarPapeis();
         modal.showModal();
     }
+
+    function atualizarPapeis() {
+        for (const [papel, [id]] of Object.entries(papeis)) {
+            const painel = campos(`dados-${papel}`);
+            painel.hidden = !campos(id).checked;
+            painel.disabled = painel.hidden;
+        }
+    }
+
+    for (const [id] of Object.values(papeis)) campos(id).addEventListener("change", atualizarPapeis);
 
     campos("buscarCnpjContato").addEventListener("click", async evento => {
         const botao = evento.currentTarget;
@@ -112,7 +135,11 @@
         try {
             const resposta = await post("/contatos", {
                 ...Object.fromEntries(new FormData(form)),
+                chave: editando?.chave,
                 versoes: editando?.versoes,
+                dadosPorPapel: Object.fromEntries(Object.keys(papeis).map(papel => [
+                    papel, Object.fromEntries([...campos(`dados-${papel}`).querySelectorAll("[data-campo]")].map(campo => [campo.dataset.campo, campo.value]))
+                ])),
                 papeis: { cliente: campos("papelCliente").checked, fornecedor: campos("papelFornecedor").checked }
             });
             if (!resposta?.sucesso) throw new Error(resposta?.mensagem || "Não foi possível salvar o cadastro.");

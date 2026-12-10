@@ -10,6 +10,10 @@ const formCliente = document.getElementById("formCliente");
 
 document.addEventListener("DOMContentLoaded", async () => {
     configurarEventosFormulario();
+    if (window.temPermissao?.("clientes.importar")) {
+        document.getElementById("sacMaisIndividual").hidden = false;
+        document.getElementById("formSacMaisIndividual").addEventListener("submit", importarSacMaisIndividual);
+    }
     await carregarClientes();
     iniciarAtualizacaoAutomaticaClientes();
     abrirNovoClientePorUrl();
@@ -62,6 +66,30 @@ function iniciarAtualizacaoAutomaticaClientes() {
     }, 10000);
 }
 
+
+async function importarSacMaisIndividual(evento) {
+    evento.preventDefault();
+    const botao = evento.currentTarget.querySelector("[type=submit]");
+    const status = document.getElementById("statusSacMaisIndividual");
+    const numero = document.getElementById("numeroSacMais").value.replace(/\D/g, "");
+    if (!/^\d{8,15}$/.test(numero)) {
+        status.textContent = "Informe um telefone entre 8 e 15 dígitos, incluindo o DDD.";
+        return;
+    }
+    botao.disabled = true;
+    status.textContent = "Consultando o SacMais…";
+    try {
+        const resposta = await post(`/integracoes/sacmais/contatos/${numero}/importar`, {});
+        if (!resposta?.sucesso) throw new Error(resposta?.mensagem || "Falha na importação.");
+        const cliente = resposta.cliente;
+        status.textContent = `${cliente.nome} · Cliente #${cliente.id} · ${cliente.ativo ? "Cadastro ativo" : "Cadastro inativo no ERP"}`;
+        await carregarClientes();
+    } catch (erro) {
+        status.textContent = erro.message;
+    } finally {
+        botao.disabled = false;
+    }
+}
 
 async function importarHistoricoSacMais() {
     const botao = document.getElementById("btnSacMais");

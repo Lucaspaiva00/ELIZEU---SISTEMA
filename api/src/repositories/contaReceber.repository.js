@@ -141,7 +141,10 @@ class ContaReceberRepository {
             empresaId
         };
 
-        if (filtros.status) {
+        if (filtros.status === "VENCENDO_HOJE") {
+            where.status = { in: ["PENDENTE", "PARCIAL", "ATRASADO"] };
+            where.AND = [{ dataVencimento: { gte: inicioDoDia(), lte: fimDoDia() } }];
+        } else if (filtros.status) {
             where.status = filtros.status;
         }
 

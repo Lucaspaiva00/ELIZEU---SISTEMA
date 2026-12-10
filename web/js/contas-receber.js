@@ -1,4 +1,5 @@
 let paginaAtual = 1;
+let ultimaConsultaReceber = 0;
 let contasReceber = [];
 let clientesDisponiveis = [];
 let contasFinanceiras = [];
@@ -96,6 +97,17 @@ async function carregarCadastrosFinanceiros() {
 }
 
 function configurarEventos() {
+    for (const [id, status] of [["filtrarAtrasados", "ATRASADO"], ["filtrarVencendoHoje", "VENCENDO_HOJE"]]) {
+        document.getElementById(id).addEventListener("click", () => {
+            clearTimeout(temporizadorBusca);
+            document.getElementById("filtroBusca").value = "";
+            const filtro = document.getElementById("filtroStatus");
+            filtro.value = status;
+            paginaAtual = 1;
+            carregarDados();
+            filtro.scrollIntoView({ block: "center" });
+        });
+    }
     document.getElementById("formConta").addEventListener("submit", salvarConta);
     document.getElementById("formReceber").addEventListener("submit", registrarRecebimento);
     document.getElementById("filtroStatus").addEventListener("change", () => { paginaAtual = 1; carregarDados(); });
@@ -144,6 +156,7 @@ function montarQuery() {
 }
 
 async function carregarDados() {
+    const consulta = ++ultimaConsultaReceber;
     try {
         const filtrosResumo = new URLSearchParams();
         if (document.getElementById("filtroInicio").value) filtrosResumo.set("vencimentoInicio", document.getElementById("filtroInicio").value);
@@ -154,13 +167,14 @@ async function carregarDados() {
             get(`/contas-receber/resumo?${filtrosResumo}`)
         ]);
 
+        if (consulta !== ultimaConsultaReceber) return;
         if (!listagem?.sucesso) throw new Error(listagem?.mensagem || "Erro ao carregar contas a receber.");
         contasReceber = listagem.contasReceber || [];
         renderizarTabela(contasReceber);
         renderizarPaginacao(listagem.paginacao);
         if (resumo?.sucesso) preencherResumo(resumo.resumo);
     } catch (erro) {
-        mostrarAviso(erro.message, "error");
+        if (consulta === ultimaConsultaReceber) mostrarAviso(erro.message, "error");
     }
 }
 
