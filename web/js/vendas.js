@@ -75,7 +75,17 @@ function fmtMoeda(v) {
     return Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-document.addEventListener("DOMContentLoaded", carregarVendas);
+document.addEventListener("DOMContentLoaded", async () => {
+    await carregarVendas();
+    const id = Number(new URLSearchParams(location.search).get("custos"));
+    if (!Number.isSafeInteger(id) || id <= 0) return;
+    try {
+        await visualizarVenda(id);
+        if (vendaAtualId === id) document.querySelector('#modalVenda [data-modal-tab="custos"]')?.click();
+    } catch (erro) {
+        mostrarMensagem(erro.message || "Erro ao consultar a venda.");
+    }
+});
 
 async function carregarVendas() {
     try {
@@ -274,13 +284,31 @@ async function visualizarVenda(id) {
     document.getElementById("viewVendaLucroRealizado").textContent = fmtMoeda(realizado.lucroRealizado || 0);
     document.getElementById("viewVendaMargemRealizada").textContent = `${Number(realizado.margemRealizada || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 
-    document.getElementById("viewVendaCustosInternos").innerHTML = Array.isArray(v.custosInternos) && v.custosInternos.length
-        ? v.custosInternos.map(c => `<tr><td>${esc(c.categoria || "OUTRO")}</td><td>${esc(c.descricao || "-")}</td><td>${Number(c.quantidade || 0)}</td><td>${fmtMoeda(c.valorUnitario || 0)}</td><td>${fmtMoeda(c.total || 0)}</td></tr>`).join("")
-        : '<tr><td colspan="5" class="text-center">Nenhuma despesa interna lançada.</td></tr>';
+    const titulosPagar = v.contasPagar || [];
+    const podeDarBaixa = window.temPermissao?.("contas_pagar.visualizar") && window.temPermissao?.("contas_pagar.pagar");
+    const linkBaixa = titulo => {
+        const saldo = Number(titulo.valorOriginal) + Number(titulo.valorJuros || 0) + Number(titulo.valorMulta || 0)
+            - Number(titulo.valorDesconto || 0) - Number(titulo.valorPago || 0);
+        return podeDarBaixa && titulo.custoInternoIndice != null && saldo > 0 && !["PAGO", "CANCELADO"].includes(titulo.status)
+            ? `<a class="btn btn-light btn-sm" href="contas-pagar.html?pagar=${Number(titulo.id)}">Dar baixa</a>`
+            : "";
+    };
+    const titulosPorCusto = new Map();
+    for (const titulo of titulosPagar) {
+        if (titulo.custoInternoIndice != null && titulo.status !== "CANCELADO") {
+            titulosPorCusto.set(titulo.custoInternoIndice, titulo);
+        }
+    }
+    document.getElementById("viewVendaCustosInternos").innerHTML = (v.custosInternos || []).map((c, indice) => {
+        const titulo = titulosPorCusto.get(indice);
+        return `<tr><td>${esc(c.categoria || "OUTRO")}</td><td>${esc(c.descricao || "-")}</td><td>${Number(c.quantidade || 0)}</td><td>${fmtMoeda(c.valorUnitario || 0)}</td><td>${fmtMoeda(c.total || 0)}</td><td>${titulo ? esc(titulo.status) : "—"}</td><td>${titulo ? linkBaixa(titulo) : ""}</td></tr>`;
+    }).join("") || '<tr><td colspan="7" class="text-center">Nenhuma despesa interna lançada.</td></tr>';
 
     document.getElementById("viewVendaParcelasTabela").innerHTML = (v.contasReceber || []).map(c => `<tr><td>${c.parcelaNumero}/${c.totalParcelas}</td><td>${fmtData(c.dataVencimento)}</td><td>${fmtMoeda(c.valorOriginal)}</td><td>${fmtMoeda(c.valorRecebido || 0)}</td><td>${esc(c.status)}</td></tr>`).join("") || '<tr><td colspan="5">As contas a receber serão geradas no faturamento.</td></tr>';
 
-    document.getElementById("viewVendaContasPagar").innerHTML = (v.contasPagar || []).map(c => `<tr><td>${esc(c.descricao || "Custo interno")}</td><td>${fmtData(c.dataVencimento)}</td><td>${fmtMoeda(c.valorOriginal)}</td><td>${fmtMoeda(c.valorPago || 0)}</td><td>${esc(c.status)}</td></tr>`).join("") || '<tr><td colspan="5" class="text-center">Os custos internos serão lançados em Contas a Pagar no faturamento.</td></tr>';
+    document.getElementById("viewVendaContasPagar").innerHTML = titulosPagar.map(c =>
+        `<tr><td>${esc(c.descricao || "Custo interno")}</td><td>${fmtData(c.dataVencimento)}</td><td>${fmtMoeda(c.valorOriginal)}</td><td>${fmtMoeda(c.valorPago || 0)}</td><td>${esc(c.status)}</td><td>${linkBaixa(c)}</td></tr>`
+    ).join("") || '<tr><td colspan="6" class="text-center">Os custos internos serão lançados em Contas a Pagar no faturamento.</td></tr>';
     const fiscal = fiscalVenda(v);
     const fiscalStatus = document.getElementById("viewVendaFiscalStatus");
     const fiscalPendencias = document.getElementById("viewVendaFiscalPendencias");

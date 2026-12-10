@@ -49,8 +49,10 @@ async function executarCiclo() {
             assinaturaAnterior
         );
 
-        if (resultado.assinatura) {
+        if (resultado.assinatura && !resultado.ignorados) {
             assinaturaAnterior = resultado.assinatura;
+        } else if (resultado.ignorados) {
+            assinaturaAnterior = null;
         }
 
         if (

@@ -1,11 +1,10 @@
 const prisma = require("../config/prisma");
+const { salvarPapel } = require("../services/contatos.service");
 
 class ClienteRepository {
 
     async criar(dados) {
-        return await prisma.cliente.create({
-            data: dados
-        });
+        return salvarPapel("cliente", dados);
     }
 
     async listar(empresaId) {
@@ -37,12 +36,7 @@ class ClienteRepository {
     }
 
     async atualizar(id, dados) {
-        return await prisma.cliente.update({
-            where: {
-                id
-            },
-            data: dados
-        });
+        return salvarPapel("cliente", dados, id);
     }
 
     async obterVinculosHistoricos(id) {

@@ -1,4 +1,5 @@
 const prisma = require("../config/prisma");
+const { salvarPapel, localizarPorDocumento } = require("./contatos.service");
 
 const BASE_URL = (process.env.SACMAIS_API_URL || "https://api1.sacmais.com.br/api").replace(/\/$/, "");
 
@@ -207,7 +208,7 @@ function mapearContato(payload) {
             contato.address,
             valorExtra(extras, "endereco", "endereço", "logradouro", "rua")
         )),
-        numero: texto(primeiro(contato.numero, valorExtra(extras, "numero endereco", "número endereço", "numero"))),
+        numero: texto(primeiro(contato.addressNumber, contato.numeroEndereco, valorExtra(extras, "numero endereco", "número endereço", "numero"), contato.numero)),
         complemento: texto(primeiro(contato.complemento, valorExtra(extras, "complemento"))),
         quadra: texto(primeiro(contato.quadra, valorExtra(extras, "quadra", "qd", "qdr"))),
         lote: texto(primeiro(contato.lote, valorExtra(extras, "lote", "lt"))),
@@ -252,28 +253,29 @@ async function requisicaoSacMais(path, options = {}) {
     return body;
 }
 
-async function localizarCliente(empresaId, dados) {
-    const ors = [];
-
-    if (dados.sacmaisId) ors.push({ sacmaisId: dados.sacmaisId });
-    if (dados.cpfCnpj) ors.push({ cpfCnpj: dados.cpfCnpj });
-
-    const telefoneDigitos = somenteDigitos(dados.telefone);
-    if (telefoneDigitos) {
-        // Telefones antigos podem estar formatados. A busca por igualdade cobre a maioria
-        // dos registros já sincronizados e o sacmaisId cobre os novos.
-        ors.push({ telefone: dados.telefone });
-        ors.push({ celular: dados.celular });
+async function localizarCliente(empresaId, dados, db = prisma) {
+    const documento = normalizarDocumento(dados.cpfCnpj.startsWith("SACMAIS-") ? null : dados.cpfCnpj);
+    const vinculado = dados.sacmaisId ? await db.cliente.findUnique({
+        where: { empresaId_sacmaisId: { empresaId, sacmaisId: dados.sacmaisId } }
+    }) : null;
+    const peloDocumento = await localizarPorDocumento(db, "cliente", empresaId, documento);
+    if (peloDocumento.length > 1 || (vinculado && peloDocumento[0] && vinculado.id !== peloDocumento[0].id)) {
+        throw new Error("O CPF/CNPJ e o vínculo SacMais apontam para cadastros diferentes. Confira o Cadastro unificado.");
     }
+    if (vinculado || peloDocumento[0]) return vinculado || peloDocumento[0];
 
-    if (!ors.length) return null;
-
-    return prisma.cliente.findFirst({
-        where: {
-            empresaId,
-            OR: ors
-        }
-    });
+    const telefone = somenteDigitos(dados.telefone);
+    if (!telefone) return null;
+    const candidatos = await db.$queryRaw`SELECT * FROM "Cliente"
+        WHERE "empresaId" = ${empresaId}
+        AND ("sacmaisId" IS NULL OR "sacmaisId" = ${dados.sacmaisId})
+        AND (regexp_replace("telefone", '[^0-9]', '', 'g') = ${telefone}
+            OR regexp_replace("celular", '[^0-9]', '', 'g') = ${telefone})
+        LIMIT 2`;
+    if (candidatos.length !== 1) return null;
+    const [cliente] = candidatos;
+    const documentoExistente = cliente.cpfCnpj.startsWith("SACMAIS-") ? null : normalizarDocumento(cliente.cpfCnpj);
+    return documentoExistente && documento && documentoExistente !== documento ? null : cliente;
 }
 
 // A importação recorrente não deve apagar bairro/cidade, endereços ou
@@ -293,7 +295,7 @@ function atualizarSomenteDadosAusentes(existente, dados) {
     const apelido = (nome) => !nome || String(nome).trim().toLowerCase() === "contato sacmais";
     if (apelido(existente.nome) && !apelido(dados.nome)) atualizacao.nome = dados.nome;
 
-    const documentoReal = (valor) => /^(\d{11}|\d{14})$/.test(somenteDigitos(valor) || "");
+    const documentoReal = valor => !String(valor || "").startsWith("SACMAIS-") && Boolean(normalizarDocumento(valor));
     if (!documentoReal(existente.cpfCnpj) && documentoReal(dados.cpfCnpj)) {
         atualizacao.cpfCnpj = dados.cpfCnpj;
         atualizacao.tipoPessoa = dados.tipoPessoa;
@@ -315,33 +317,14 @@ function atualizarSomenteDadosAusentes(existente, dados) {
 
 async function salvarContato(empresaId, payload) {
     const dados = mapearContato(payload);
-    const existente = await localizarCliente(empresaId, dados);
-
-    const data = {
-        ...dados,
-        origemCadastro: "SACMAIS",
-        sincronizadoSacMaisEm: new Date()
-    };
-
-    if (existente) {
-        return {
-            acao: "atualizado",
-            cliente: await prisma.cliente.update({
-                where: { id: existente.id },
-                data: atualizarSomenteDadosAusentes(existente, dados)
-            })
-        };
-    }
-
-    return {
-        acao: "criado",
-        cliente: await prisma.cliente.create({
-            data: {
-                ...data,
-                empresaId
-            }
-        })
-    };
+    return prisma.$transaction(async tx => {
+        const existente = await localizarCliente(empresaId, dados, tx);
+        const data = existente
+            ? atualizarSomenteDadosAusentes(existente, dados)
+            : { ...dados, origemCadastro: "SACMAIS", sincronizadoSacMaisEm: new Date() };
+        const cliente = await salvarPapel("cliente", { ...data, empresaId }, existente?.id, tx);
+        return { acao: existente ? "atualizado" : "criado", cliente };
+    }, { isolationLevel: "Serializable" });
 }
 
 async function receberWebhook(empresaId, payload) {

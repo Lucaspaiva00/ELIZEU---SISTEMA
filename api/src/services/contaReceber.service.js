@@ -13,6 +13,7 @@ const FORMAS_PAGAMENTO = [
 ];
 
 const STATUS_VALIDOS = [
+    "VENCENDO_HOJE",
     "PENDENTE",
     "PARCIAL",
     "PAGO",

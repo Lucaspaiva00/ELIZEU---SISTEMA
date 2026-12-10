@@ -44,11 +44,11 @@
                     </article>
                     <article class="summary-card summary-red">
                         <span class="summary-card-icon"><i class="fas fa-triangle-exclamation"></i></span>
-                        <div><small>Em atraso</small><strong id="resumoAtrasado">R$ 0,00</strong><span id="quantidadeAtrasados">0 títulos atrasados</span></div>
+                        <div><small>Em atraso</small><strong id="resumoAtrasado">R$ 0,00</strong><span id="quantidadeAtrasados">0 títulos atrasados</span><button type="button" id="filtrarAtrasados" class="btn btn-light">Ver títulos em atraso</button></div>
                     </article>
                     <article class="summary-card summary-orange">
                         <span class="summary-card-icon"><i class="fas fa-calendar-day"></i></span>
-                        <div><small>Vencendo hoje</small><strong id="resumoVencendoHoje">R$ 0,00</strong><span>Atenção necessária</span></div>
+                        <div><small>Vencendo hoje</small><strong id="resumoVencendoHoje">R$ 0,00</strong><button type="button" id="filtrarVencendoHoje" class="btn btn-light">Ver títulos de hoje</button></div>
                     </article>
                 </section>
 
@@ -60,6 +60,7 @@
                         </div>
                         <select id="filtroStatus" class="financial-select">
                             <option value="">Todos os status</option>
+                            <option value="VENCENDO_HOJE">Vencendo hoje</option>
                             <option value="PENDENTE">Pendente</option>
                             <option value="PARCIAL">Parcial</option>
                             <option value="ATRASADO">Atrasado</option>
@@ -147,7 +148,7 @@
     <script src="../js/utils.js"></script>
     <script src="../js/app.js"></script>
     <script src="../js/menu.js"></script>
-    <script src="../js/contas-receber.js"></script>
+    <script src="../js/contas-receber.js?v=cadastros-e-baixas"></script>
 </body>
 
 </html>

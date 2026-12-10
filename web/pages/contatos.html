@@ -20,7 +20,7 @@
             <div class="card"><div class="card-body">
                 <div class="filters">
                     <div class="form-group"><label for="buscaContato">Nome ou CPF/CNPJ</label><input id="buscaContato" class="form-control" type="search"></div>
-                    <div class="form-group"><label for="filtroPapel">Papel</label><select id="filtroPapel" class="form-control"><option value="">Todos</option><option value="cliente">Cliente</option><option value="fornecedor">Fornecedor</option><option value="ambos">Ambos</option></select></div>
+                    <div class="form-group"><label for="filtroPapel">Papel</label><select id="filtroPapel" class="form-control"><option value="">Todos</option><option value="cliente">Cliente</option><option value="fornecedor">Fornecedor</option><option value="ambos">Ambos</option><option value="inativos">Inativos</option></select></div>
                 </div>
                 <p id="statusContatos" role="status"></p>
                 <div class="table-responsive"><table class="table">
@@ -40,7 +40,7 @@
             <label><input type="checkbox" id="papelFornecedor"> Fornecedor</label>
         </fieldset>
         <div class="form-grid form-grid-2">
-                <div class="form-group"><label for="contato-cpfCnpj">CPF / CNPJ</label><input id="contato-cpfCnpj" name="cpfCnpj" class="form-control" required><button type="button" id="buscarCnpjContato" class="btn btn-light">Buscar CNPJ</button></div>
+                <div class="form-group"><label for="contato-cpfCnpj">CPF / CNPJ</label><input id="contato-cpfCnpj" name="cpfCnpj" class="form-control"><button type="button" id="buscarCnpjContato" class="btn btn-light">Buscar CNPJ</button></div>
                 <div class="form-group"><label for="contato-nome">Nome ou razão social</label><input id="contato-nome" name="nome" class="form-control" required></div>
                 <div class="form-group"><label for="contato-nomeFantasia">Nome fantasia</label><input id="contato-nomeFantasia" name="nomeFantasia" class="form-control"></div>
                 <div class="form-group"><label for="contato-inscricaoEstadual">Inscrição estadual</label><input id="contato-inscricaoEstadual" name="inscricaoEstadual" class="form-control"></div>
@@ -55,6 +55,27 @@
                 <div class="form-group"><label for="contato-cidade">Cidade</label><input id="contato-cidade" name="cidade" class="form-control"></div>
                 <div class="form-group"><label for="contato-estado">UF</label><input id="contato-estado" name="estado" class="form-control" maxlength="2"></div>
         </div>
+        <fieldset id="dados-cliente" class="form-group">
+            <legend>Dados de cliente</legend>
+            <div class="form-grid form-grid-2">
+                <div class="form-group"><label for="cliente-quadra">Quadra</label><input id="cliente-quadra" data-campo="quadra" class="form-control"></div>
+                <div class="form-group"><label for="cliente-lote">Lote</label><input id="cliente-lote" data-campo="lote" class="form-control"></div>
+                <div class="form-group"><label for="cliente-limiteCredito">Limite de crédito (R$)</label><input id="cliente-limiteCredito" data-campo="limiteCredito" type="number" min="0" step="0.01" class="form-control"></div>
+                <div class="form-group"><label for="cliente-prazoPagamentoPadrao">Prazo padrão (dias)</label><input id="cliente-prazoPagamentoPadrao" data-campo="prazoPagamentoPadrao" type="number" min="0" step="1" class="form-control"></div>
+                <div class="form-group"><label for="cliente-observacoes">Observações do cliente</label><textarea id="cliente-observacoes" data-campo="observacoes" class="form-control"></textarea></div>
+            </div>
+        </fieldset>
+        <fieldset id="dados-fornecedor" class="form-group">
+            <legend>Dados de fornecedor</legend>
+            <div class="form-grid form-grid-2">
+                <div class="form-group"><label for="fornecedor-pixTipo">Tipo de chave Pix</label><input id="fornecedor-pixTipo" data-campo="pixTipo" class="form-control"></div>
+                <div class="form-group"><label for="fornecedor-pixChave">Chave Pix</label><input id="fornecedor-pixChave" data-campo="pixChave" class="form-control"></div>
+                <div class="form-group"><label for="fornecedor-bancoNome">Banco</label><input id="fornecedor-bancoNome" data-campo="bancoNome" class="form-control"></div>
+                <div class="form-group"><label for="fornecedor-bancoAgencia">Agência</label><input id="fornecedor-bancoAgencia" data-campo="bancoAgencia" class="form-control"></div>
+                <div class="form-group"><label for="fornecedor-bancoConta">Conta</label><input id="fornecedor-bancoConta" data-campo="bancoConta" class="form-control"></div>
+                <div class="form-group"><label for="fornecedor-observacoes">Observações do fornecedor</label><textarea id="fornecedor-observacoes" data-campo="observacoes" class="form-control"></textarea></div>
+            </div>
+        </fieldset>
         <p id="statusContato" role="status"></p>
         <div class="page-actions">
             <button type="button" id="fecharContato" class="btn btn-light">Fechar</button>
@@ -68,6 +89,6 @@
 <script src="../js/app.js"></script>
 <script src="../js/menu.js"></script>
 <script src="../js/consulta-cnpj.js?v=1"></script>
-<script src="../js/contatos.js?v=1"></script>
+<script src="../js/contatos.js?v=cadastros-e-baixas"></script>
 </body>
 </html>

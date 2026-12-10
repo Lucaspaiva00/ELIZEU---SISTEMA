@@ -55,7 +55,6 @@ class FornecedorService {
         const preparados = this.prepararDados(dados);
         const existe = await fornecedorRepository.buscarPorCpfCnpj(preparados.cpfCnpj, preparados.empresaId);
         if (existe && existe.id !== id) throw new Error("Já existe outro fornecedor com este CPF/CNPJ.");
-        delete preparados.empresaId;
         return fornecedorRepository.atualizar(id, preparados);
     }
 

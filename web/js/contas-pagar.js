@@ -51,6 +51,8 @@ async function inicializar() {
     await carregarCadastrosFinanceiros();
     await carregarDados();
     carregarContatosDespesa();
+    const id = Number(new URLSearchParams(location.search).get("pagar"));
+    if (Number.isSafeInteger(id) && id > 0) await abrirModalPagar(id);
 }
 
 async function carregarContatosDespesa() {
@@ -283,9 +285,34 @@ async function salvarConta(evento) {
     } catch (erro) { mostrarAviso(erro.message, "error"); } finally { botao.disabled = false; }
 }
 
-function abrirModalPagar(id) {
-    const titulo = contasPagar.find(item => item.id === id); if (!titulo) return;
-    const saldo = saldoTitulo(titulo); document.getElementById("formPagar").reset();
+async function abrirModalPagar(id) {
+    if (!window.temPermissao?.("contas_pagar.pagar")) {
+        mostrarAviso("Seu usuário não tem permissão para registrar pagamento.", "error");
+        return;
+    }
+    let titulo = contasPagar.find(item => item.id === id);
+    try {
+        if (!titulo) {
+            const resposta = await get(`/contas-pagar/${id}`);
+            titulo = resposta?.contaPagar;
+            if (!titulo) throw new Error(resposta?.mensagem || "Título não encontrado.");
+        }
+        if (["PAGO", "CANCELADO"].includes(titulo.status) || saldoTitulo(titulo) <= 0) {
+            throw new Error("Este título não tem saldo disponível para baixa.");
+        }
+    } catch (erro) {
+        mostrarAviso(erro.message, "error");
+        return;
+    }
+    const saldo = saldoTitulo(titulo);
+    document.getElementById("formPagar").reset();
+    const voltarVenda = document.getElementById("voltarVenda");
+    if (voltarVenda) {
+        const vendaId = Number(titulo.vendaId);
+        const vinculado = titulo.custoInternoIndice != null && vendaId > 0;
+        voltarVenda.hidden = !vinculado;
+        if (vinculado) voltarVenda.href = `vendas.html?custos=${vendaId}`;
+    }
     document.getElementById("pagarContaId").value = id; document.getElementById("saldoPendenteModal").textContent = moeda(saldo);
     document.getElementById("descricaoPagamento").textContent = `${titulo.fornecedorNome || "Fornecedor"} • ${titulo.descricao}`;
     document.getElementById("valorPagamento").value = saldo.toFixed(2);
