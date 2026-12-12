@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const auth = require("../middlewares/auth.middleware");
 const { autorizar } = require("../middlewares/permissions.middleware");
+const assistente = require("../services/assistenteFinanceiro.service");
 const despesasFixas = require("../services/despesasFixas.service");
 const dashboardController = require("../controllers/dashboard.controller");
 
@@ -21,6 +22,35 @@ router.put("/despesas-fixas", auth, autorizar("dashboard.financeiro"), autorizar
         res.json({ sucesso: true, dados });
     } catch (erro) {
         if (erro.status === 400) return res.status(400).json({ sucesso: false, mensagem: erro.message });
+        next(erro);
+    }
+});
+const consultarAssistente = autorizar("dashboard.financeiro");
+const configurarAssistente = autorizar("financeiro.configurar");
+
+router.get("/assistente/regras", auth, consultarAssistente, async (req, res, next) => {
+    try {
+        const regras = await assistente.listar(req.usuario.empresaId);
+        res.json({ sucesso: true, regras: req.usuario.perfil === "ADMIN" || req.usuario.permissoes.includes("financeiro.configurar")
+            ? regras : regras.filter(regra => regra.interpretacao !== "SOLICITACAO") });
+    } catch (erro) {
+        next(erro);
+    }
+});
+router.put("/assistente/regras", auth, consultarAssistente, configurarAssistente, async (req, res, next) => {
+    try {
+        const regra = await assistente.salvar(req.usuario.empresaId, req.body);
+        res.json({ sucesso: true, regra });
+    } catch (erro) {
+        if (erro.status === 400) return res.status(400).json({ sucesso: false, mensagem: erro.message });
+        next(erro);
+    }
+});
+router.delete("/assistente/regras/:chave", auth, consultarAssistente, configurarAssistente, async (req, res, next) => {
+    try {
+        await assistente.excluir(req.usuario.empresaId, req.params.chave);
+        res.json({ sucesso: true });
+    } catch (erro) {
         next(erro);
     }
 });

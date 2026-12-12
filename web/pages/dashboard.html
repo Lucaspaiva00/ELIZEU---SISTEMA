@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard Financeiro | Elian Sigs</title>
     <link rel="stylesheet" href="../css/app.css">
-    <link rel="stylesheet" href="../css/dashboard.css?v=assistente-2">
+    <link rel="stylesheet" href="../css/dashboard.css?v=assistente-ensino">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 </head>
 
@@ -355,6 +355,7 @@
         </div>
         <div class="chat-financeiro-atalhos" aria-label="Perguntas sugeridas">
             <button class="btn btn-secondary" type="button" data-pergunta-financeira="Como melhorar o lucro deste mês?">Melhorar lucro do mês</button>
+            <button class="btn btn-secondary" type="button" id="ensinarAssistenteFinanceiro" hidden>Ensinar o assistente</button>
             <button class="btn btn-secondary" type="button" id="analisarVendaFinanceira">Analisar uma venda</button>
             <button class="btn btn-secondary" type="button" id="simularEconomiaFinanceira" hidden>Simular redução de 5%</button>
         </div>
@@ -366,7 +367,42 @@
             </div>
         </form>
     </dialog>
-    <script src="../js/assistente-financeiro.js?v=3"></script>
+    <dialog id="ensinoFinanceiro" class="chat-financeiro" aria-labelledby="tituloEnsinoFinanceiro">
+        <header class="chat-financeiro-cabecalho">
+            <h2 id="tituloEnsinoFinanceiro">Ensinar o assistente</h2>
+            <button class="btn btn-secondary" id="fecharEnsinoFinanceiro" type="button">Fechar</button>
+        </header>
+        <div class="chat-financeiro-historico ensino-financeiro">
+            <form id="formEnsinoFinanceiro">
+                <label for="perguntaEnsinoFinanceiro">Como você faz a pergunta?</label>
+                <input class="form-control" id="perguntaEnsinoFinanceiro" required maxlength="180" placeholder="Quanto sobrou este mês?">
+                <label for="interpretacaoFinanceira">Que resultado você espera?</label>
+                <select class="form-control" id="interpretacaoFinanceira" required>
+                    <option value="">Selecione a interpretação</option>
+                    <option value="LUCRO_MES">Lucro estimado e realizado nas vendas do mês</option>
+                    <option value="SALDO_APOS_FIXAS">Lucro realizado do mês após despesas fixas</option>
+                    <option value="COBERTURA_FIXAS">Quanto falta para cobrir as despesas fixas</option>
+                    <option value="LUCRO_VENDA">Lucro de uma venda</option>
+                    <option value="MELHORAR_MES">Como melhorar o lucro do mês</option>
+                    <option value="MELHORAR_VENDA">Como melhorar o lucro de uma venda</option>
+                    <option value="SOLICITACAO">Sugerir outro cálculo</option>
+                </select>
+                <label hidden>Qual cálculo você quer ver?
+                    <textarea class="form-control" id="explicacaoFinanceira" maxlength="500" rows="3" required disabled></textarea>
+                </label>
+                <div class="chat-financeiro-atalhos">
+                    <button class="btn btn-secondary" type="button" id="verPreviaFinanceira">Ver prévia</button>
+                    <button class="btn btn-primary" type="submit" id="salvarEnsinoFinanceiro" disabled>Confirmar regra</button>
+                </div>
+                <p id="previaEnsinoFinanceiro" role="status"></p>
+            </form>
+            <details>
+                <summary>Regras salvas e sugestões pendentes</summary>
+                <ul id="listaRegrasFinanceiras"></ul>
+            </details>
+        </div>
+    </dialog>
+    <script src="../js/assistente-financeiro.js?v=4"></script>
 </body>
 
 </html>
