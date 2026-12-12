@@ -285,3 +285,11 @@
 .chat-financeiro-atalhos [hidden] { display: none; }
 .chat-financeiro-campo input { flex: 1; min-width: 0; }
 .chat-financeiro form label { display: block; margin-bottom: 5px; font-size: 13px; }
+
+.chat-financeiro-correcao { align-self: flex-start; }
+.ensino-financeiro form { display: grid; gap: 8px; }
+.ensino-financeiro label[hidden] { display: none; }
+.ensino-financeiro [role="status"] { white-space: pre-line; overflow-wrap: anywhere; }
+.ensino-financeiro ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.ensino-financeiro li { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.ensino-financeiro li button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

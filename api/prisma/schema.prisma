@@ -223,6 +223,7 @@ model Empresa {
   contasReceber            ContaReceber[]
   contasPagar              ContaPagar[]
   despesasFixasMensais     DespesaFixaMensal[]
+  regrasAssistenteFinanceiro RegraAssistenteFinanceiro[]
   movimentacoesFinanceiras MovimentacaoFinanceira[]
   movimentacoesEstoque     MovimentacaoEstoque[]
   movimentacoesEstoqueProduto MovimentacaoEstoqueProduto[]
@@ -235,6 +236,17 @@ model Empresa {
 
   criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
+}
+
+model RegraAssistenteFinanceiro {
+  empresaId     Int
+  empresa       Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  chave         String
+  pergunta      String
+  interpretacao String
+  observacao    String?
+
+  @@id([empresaId, chave])
 }
 
 model DespesaFixaMensal {
