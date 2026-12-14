@@ -39,7 +39,7 @@ function endereco(nome, dados, codigoMunicipio) {
     });
 }
 
-function montarItem(item, indice) {
+function montarItem(item, indice, frete = 0) {
     if (item.cfop !== "5101" || !/^[0-8]$/.test(String(item.origemMercadoria ?? "")) || !/^\d{8}$/.test(item.ncm)) {
         throw new Error(`Confira CFOP, NCM e origem do produto ${item.descricao}.`);
     }
@@ -55,6 +55,7 @@ function montarItem(item, indice) {
         uCom: item.unidade, qCom: quantidade.toFixed(4), vUnCom: unitario.toFixed(10),
         vProd: dinheiro(bruto / 100), cEANTrib: "SEM GTIN", uTrib: item.unidade,
         qTrib: quantidade.toFixed(4), vUnTrib: unitario.toFixed(10),
+        ...(frete ? { vFrete: dinheiro(frete / 100) } : {}),
         ...(desconto ? { vDesc: dinheiro(desconto) } : {}), indTot: 1
     });
     const icms = montarGrupo("ICMSSN102", { orig: item.origemMercadoria, CSOSN: "102" });
@@ -75,9 +76,15 @@ function montarNfe(nota, codigoNumerico, data = new Date()) {
     }
     if (String(emitente.crt) !== "1" || tributacaoPadrao.icmsSituacaoTributaria !== "102"
         || tributacaoPadrao.pisSituacaoTributaria !== "06" || tributacaoPadrao.cofinsSituacaoTributaria !== "06"
-        || tributacaoPadrao.rtcAtivo || String(tributacaoPadrao.modalidadeFrete) !== "9"
-        || Number(venda.desconto) || Number(venda.frete) || Number(venda.outrasDespesas)) {
+        || tributacaoPadrao.rtcAtivo || Number(venda.desconto) || Number(venda.outrasDespesas)) {
         throw new Error("A configuração e os valores da venda precisam corresponder à operação simples de referência.");
+    }
+    const frete = Math.round(Number(venda.frete ?? 0) * 100);
+    const modalidade = String(tributacaoPadrao.modalidadeFrete);
+    if (!Number.isSafeInteger(frete) || frete < 0 || modalidade !== (frete ? "3" : "9")) {
+        throw new Error(frete > 0
+            ? "Para emitir com frete, confirme a entrega em veículo próprio do emitente."
+            : "Confira o valor e a modalidade do frete.");
     }
     const normalizarMunicipio = nome => String(nome ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toUpperCase();
     const mesmoMunicipio = normalizarMunicipio(origem.cidade) === normalizarMunicipio(destino.cidade);
@@ -107,17 +114,31 @@ function montarNfe(nota, codigoNumerico, data = new Date()) {
     const emit = `<emit>${elemento("CNPJ", cnpj)}${elemento("xNome", emitente.razaoSocial)}${endereco("enderEmit", origem, origem.codigoMunicipio)}${elemento("IE", ie)}<CRT>1</CRT></emit>`;
     const indIE = ieDest ? 1 : String(destinatario.inscricaoEstadual || "").trim().toUpperCase() === "ISENTO" ? 2 : 9;
     const dest = `<dest>${elemento(doc.length === 14 ? "CNPJ" : "CPF", doc)}${elemento("xNome", homologacao ? "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL" : destinatario.nome)}${endereco("enderDest", destino, cMunDest)}${elemento("indIEDest", indIE)}${ieDest ? elemento("IE", ieDest) : ""}</dest>`;
-    const produtos = itens.map(montarItem);
+    const produtos = itens.map((item, indice) => montarItem(item, indice));
     const bruto = produtos.reduce((soma, item) => soma + item.bruto, 0);
     const desconto = produtos.reduce((soma, item) => soma + item.desconto, 0);
-    const valor = dinheiro((bruto - desconto) / 100);
+    const liquido = bruto - desconto;
+    if (frete && Math.round(Number(venda.total) * 100) !== liquido + frete) {
+        throw new Error("A soma dos produtos com frete não coincide com o total da venda.");
+    }
+    const valor = dinheiro((liquido + frete) / 100);
+    let pesoAcumulado = 0;
+    let freteDistribuido = 0;
+    const xmlProdutos = produtos.map((produto, indice) => {
+        if (!frete) return produto.xml;
+        pesoAcumulado += produto.bruto - produto.desconto;
+        const proporcional = Math.round(frete * pesoAcumulado / liquido);
+        const freteItem = proporcional - freteDistribuido;
+        freteDistribuido = proporcional;
+        return montarItem(itens[indice], indice, freteItem).xml;
+    }).join("");
     const zeros = nomes => Object.fromEntries(nomes.split(" ").map(nome => [nome, "0.00"]));
     const totais = montarGrupo("ICMSTot", {
         ...zeros("vBC vICMS vICMSDeson vFCP vBCST vST vFCPST vFCPSTRet"),
-        vProd: dinheiro(bruto / 100), ...zeros("vFrete vSeg"), vDesc: dinheiro(desconto / 100),
+        vProd: dinheiro(bruto / 100), vFrete: dinheiro(frete / 100), ...zeros("vSeg"), vDesc: dinheiro(desconto / 100),
         ...zeros("vII vIPI vIPIDevol vPIS vCOFINS vOutro"), vNF: valor
     });
-    const infNFe = `<infNFe xmlns="${NS}" Id="NFe${chave}" versao="4.00">${ide}${emit}${dest}${produtos.map(item => item.xml).join("")}<total>${totais}</total><transp><modFrete>9</modFrete></transp><pag>${montarGrupo("detPag", {tPag: pagamento, vPag: valor})}</pag></infNFe>`;
+    const infNFe = `<infNFe xmlns="${NS}" Id="NFe${chave}" versao="4.00">${ide}${emit}${dest}${xmlProdutos}<total>${totais}</total><transp><modFrete>${modalidade}</modFrete></transp><pag>${montarGrupo("detPag", {tPag: pagamento, vPag: valor})}</pag></infNFe>`;
     return { chave, xml: `<NFe xmlns="${NS}">${infNFe}</NFe>`, infNFe };
 }
 

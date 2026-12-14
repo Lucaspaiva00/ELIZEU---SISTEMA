@@ -32,7 +32,7 @@ router.post("/:id/nfe/retransmitir", auth, autorizar("fiscal.emitir"), async (re
 });
 router.get("/:id/nfe/previsualizar", auth, autorizar("fiscal.visualizar"), async (req, res) => {
     try {
-        const resultado = await nfeService.previsualizar(Number(req.params.id), req.usuario.empresaId);
+        const resultado = await nfeService.previsualizar(Number(req.params.id), req.usuario.empresaId, req.query.modalidadeFrete);
         return res.json({ sucesso: true, ...resultado });
     } catch (erro) {
         return res.status(422).json({ sucesso: false, mensagem: erro.message });
