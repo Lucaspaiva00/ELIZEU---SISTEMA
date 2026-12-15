@@ -38,7 +38,7 @@ class NfeController {
 
     async preparar(req, res) {
         try {
-            const resultado = await nfeService.preparar(Number(req.params.id), req.usuario.empresaId);
+            const resultado = await nfeService.preparar(Number(req.params.id), req.usuario.empresaId, req.body?.modalidadeFrete);
             if (!resultado.pronta) {
                 return res.status(422).json({ sucesso: false, mensagem: "Existem pendências para emissão da NF-e.", pendencias: resultado.pendencias, notaFiscal: resultado.notaFiscal });
             }
@@ -50,7 +50,7 @@ class NfeController {
 
     async emitir(req, res) {
         try {
-            const resultado = await nfeService.emitir(Number(req.params.id), req.usuario.empresaId);
+            const resultado = await nfeService.emitir(Number(req.params.id), req.usuario.empresaId, req.body?.modalidadeFrete);
             if (!resultado.pronta) {
                 return res.status(422).json({ sucesso: false, mensagem: "Existem pendências para emissão da NF-e.", pendencias: resultado.pendencias, notaFiscal: resultado.notaFiscal });
             }

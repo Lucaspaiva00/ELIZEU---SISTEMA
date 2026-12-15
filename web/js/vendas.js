@@ -348,6 +348,15 @@ async function visualizarVenda(id) {
     painelFiscal.querySelector("#viewVendaNfse")?.remove();
     painelFiscal.querySelector(".modal-section-head p").textContent = "Acompanhe separadamente a NF-e de materiais e a NFS-e de serviços.";
     painelFiscal.querySelector("#viewVendaFiscal").closest(".modal-section-card").hidden = !temProdutos && !nfe;
+    let veiculoProprio;
+    if (!nfe && temProdutos && !temServicos && Number(v.frete) > 0) {
+        const rotulo = document.createElement("label");
+        rotulo.style.display = "block";
+        veiculoProprio = document.createElement("input");
+        veiculoProprio.type = "checkbox";
+        rotulo.append(veiculoProprio, ` Frete de ${fmtMoeda(v.frete)} com entrega em veículo próprio do emitente`);
+        fiscalStatus.append(rotulo);
+    }
     if (temProdutos && ["CONFIRMADA", "FATURADA"].includes(v.status) && !nfe) {
         const botaoPrevia = document.createElement("button");
         botaoPrevia.type = "button";
@@ -357,7 +366,8 @@ async function visualizarVenda(id) {
         botaoPrevia.addEventListener("click", async () => {
             botaoPrevia.disabled = true;
             try {
-                const resposta = await get(`/vendas/${v.id}/nfe/previsualizar`);
+                const consulta = veiculoProprio?.checked ? "?modalidadeFrete=3" : "";
+                const resposta = await get(`/vendas/${v.id}/nfe/previsualizar${consulta}`);
                 if (vendaAtualId !== v.id || !botaoPrevia.isConnected) return;
                 if (!resposta?.sucesso) {
                     return mostrarMensagem(resposta?.mensagem || "Não foi possível gerar a prévia da NF-e.", { tipo: "erro" });
@@ -421,7 +431,7 @@ async function visualizarVenda(id) {
             emitir.disabled = true;
             try {
                 if (!await confirmarAcao(`Emitir a NF-e real da venda #${String(v.numero).padStart(5, "0")} para ${v.cliente?.nome || "o destinatário desta venda"}?`)) return;
-                const resposta = await post(`/vendas/${v.id}/nfe/emitir`, {});
+                const resposta = await post(`/vendas/${v.id}/nfe/emitir`, veiculoProprio?.checked ? { modalidadeFrete: 3 } : {});
                 if (vendaAtualId !== v.id) return;
                 await carregarVendas();
                 await abrirFiscalVenda(v.id);

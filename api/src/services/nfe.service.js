@@ -134,7 +134,13 @@ class NfeService {
         return { venda, pronta: pendencias.length === 0, pendencias };
     }
 
-    montarSnapshot(venda) {
+    montarSnapshot(venda, modalidadeFrete) {
+        if (modalidadeFrete != null && (String(modalidadeFrete) !== "3" || numero(venda.frete) <= 0)) {
+            throw new Error("A opção de veículo próprio exige frete positivo.");
+        }
+        if (numero(venda.frete) > 0 && venda.itens.some(item => item.tipo === "SERVICO")) {
+            throw new Error("A emissão com frete exige uma venda exclusiva de mercadorias. Confira a destinação do frete.");
+        }
         const empresa = venda.empresa;
         const fiscal = empresa.configuracaoFiscal;
         const cliente = venda.cliente;
@@ -174,7 +180,7 @@ class NfeService {
                 icmsSituacaoTributaria: fiscal.icmsSituacaoTributariaPadrao,
                 pisSituacaoTributaria: fiscal.pisSituacaoTributariaPadrao,
                 cofinsSituacaoTributaria: fiscal.cofinsSituacaoTributariaPadrao,
-                modalidadeFrete: fiscal.modalidadeFrete,
+                modalidadeFrete: modalidadeFrete ?? fiscal.modalidadeFrete,
                 presencaComprador: fiscal.presencaComprador,
                 consumidorFinal: fiscal.consumidorFinal,
                 rtcAtivo: Boolean(fiscal.rtcAtivo),
@@ -211,7 +217,7 @@ class NfeService {
         return { pronta: true, ...await sefazGoService.autorizarHomologacao(empresaId, nfe, venda.id) };
     }
 
-    async previsualizar(vendaId, empresaId) {
+    async previsualizar(vendaId, empresaId, modalidadeFrete) {
         const { venda, pronta, pendencias } = await this.validar(vendaId, empresaId, { previa: true });
         if (!pronta) return { pronta: false, pendencias };
 
@@ -220,18 +226,18 @@ class NfeService {
             ambiente: "HOMOLOGACAO",
             serie: fiscal.serieNfe,
             numero: fiscal.proximoNumeroNfe,
-            dadosEmissao: this.montarSnapshot(venda)
+            dadosEmissao: this.montarSnapshot(venda, modalidadeFrete)
         };
         const codigoPrevia = codigoNumericoNfe(venda, nota.numero);
         const { xml } = montarNfeHomologacao(nota, codigoPrevia);
         return { pronta: true, ambiente: nota.ambiente, xml };
     }
 
-    async preparar(vendaId, empresaId) {
+    async preparar(vendaId, empresaId, modalidadeFrete) {
         const validacao = await this.validar(vendaId, empresaId);
         if (!validacao.pronta) return { pronta: false, pendencias: validacao.pendencias, notaFiscal: validacao.venda.notaFiscal || null };
         if (validacao.venda.notaFiscal) return { pronta: true, pendencias: [], notaFiscal: validacao.venda.notaFiscal, existente: true };
-        const snapshot = this.montarSnapshot(validacao.venda);
+        const snapshot = this.montarSnapshot(validacao.venda, modalidadeFrete);
         const fiscal = validacao.venda.empresa.configuracaoFiscal;
         const previa = { ambiente: "PRODUCAO", serie: fiscal.serieNfe, numero: fiscal.proximoNumeroNfe, dadosEmissao: snapshot };
         montarNfe(previa, codigoNumericoNfe(validacao.venda, previa.numero));
@@ -239,14 +245,14 @@ class NfeService {
         return { pronta: true, pendencias: [], notaFiscal, existente: false };
     }
 
-    async emitir(vendaId, empresaId) {
+    async emitir(vendaId, empresaId, modalidadeFrete) {
         const venda = await nfeRepository.buscarVenda(vendaId, empresaId);
         if (!venda) throw new Error("Venda não encontrada.");
         const fiscal = venda.empresa?.configuracaoFiscal;
         if (fiscal?.ativo !== true || fiscal.ambiente !== "PRODUCAO") {
             throw new Error("Ative explicitamente a configuração fiscal em Produção antes de emitir uma NF-e real.");
         }
-        const preparado = await this.preparar(vendaId, empresaId);
+        const preparado = await this.preparar(vendaId, empresaId, modalidadeFrete);
         if (!preparado.pronta) return preparado;
         const nota = preparado.notaFiscal;
         if (nota.status === "AUTORIZADA" && nota.ambiente === "PRODUCAO") return preparado;
