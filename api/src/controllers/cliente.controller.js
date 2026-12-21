@@ -1,4 +1,5 @@
 const clienteService = require("../services/cliente.service");
+const gerarExcelClientes = require("../services/clientesExcel.service");
 
 class ClienteController {
 
@@ -25,6 +26,18 @@ class ClienteController {
 
         }
 
+    }
+
+    async exportarExcel(req, res, next) {
+        try {
+            const clientes = await clienteService.listar(req.usuario.empresaId);
+            const planilha = gerarExcelClientes(clientes);
+            res.set("Cache-Control", "private, no-store");
+            res.attachment("clientes.xlsx");
+            return res.send(planilha);
+        } catch (erro) {
+            return next(erro);
+        }
     }
 
     async listar(req, res) {

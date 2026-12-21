@@ -14,10 +14,42 @@ document.addEventListener("DOMContentLoaded", async () => {
         document.getElementById("sacMaisIndividual").hidden = false;
         document.getElementById("formSacMaisIndividual").addEventListener("submit", importarSacMaisIndividual);
     }
+    const exportar = document.getElementById("exportarClientesExcel");
+    if (usuarioAtualLocal()?.perfil === "ADMIN") {
+        exportar.classList.remove("d-none");
+        exportar.addEventListener("click", exportarClientesExcel);
+    }
     await carregarClientes();
     iniciarAtualizacaoAutomaticaClientes();
     abrirNovoClientePorUrl();
 });
+
+async function exportarClientesExcel(evento) {
+    const botao = evento.currentTarget;
+    botao.disabled = true;
+    try {
+        const resposta = await fetch(`${API}/clientes/exportar-excel`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${getToken()}` }
+        });
+        if (!resposta.ok || !resposta.headers.get("Content-Type")?.includes("spreadsheetml.sheet")) {
+            const erro = await resposta.json().catch(() => null);
+            throw new Error(erro?.mensagem || "Não foi possível exportar os clientes.");
+        }
+        const url = URL.createObjectURL(await resposta.blob());
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "clientes.xlsx";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (erro) {
+        mostrarMensagem(erro.message);
+    } finally {
+        botao.disabled = false;
+    }
+}
 
 function abrirNovoClientePorUrl() {
     const parametros = new URLSearchParams(window.location.search);
