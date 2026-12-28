@@ -1,8 +1,10 @@
+const { randomUUID } = require("node:crypto");
 const prisma = require("../config/prisma");
 
 function dadosVariacao(v) {
     return {
-        sku: v.sku,
+        sku: String(v.sku || "").trim() || `SKU-${randomUUID()}`,
+        padrao: v.padrao === true,
         codigoBarras: v.codigoBarras,
         descricao: v.descricao,
         saida: v.saida,
@@ -225,6 +227,7 @@ class ProdutoRepository {
                     data: {
                         produtoId: copia.id,
                         sku: skuNovo,
+                        padrao: variacao.padrao,
                         // Código de barras e GTIN identificam fisicamente o item.
                         // Não duplicamos esses identificadores para evitar dois produtos
                         // respondendo ao mesmo código em leitura/consulta de estoque.
@@ -313,7 +316,7 @@ class ProdutoRepository {
 
                     await tx.variacaoProduto.update({
                         where: { id: variacaoId },
-                        data: dadosVariacao(variacao)
+                        data: dadosVariacao({ ...variacao, sku: variacao.sku || atuaisPorId.get(variacaoId).sku, estoqueAtual: variacao.padrao ? atuaisPorId.get(variacaoId).estoqueAtual : variacao.estoqueAtual })
                     });
                     continue;
                 }

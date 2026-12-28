@@ -1,6 +1,6 @@
 const compraRepository = require("../repositories/compra.repository");
 
-const FORMAS = ["DINHEIRO","PIX","CARTAO_CREDITO","CARTAO_DEBITO","BOLETO","TRANSFERENCIA","CHEQUE","CREDITO_LOJA","OUTRO"];
+const FORMAS = ["DINHEIRO","PIX","CARTAO_CREDITO","CARTAO_DEBITO","DEBITO_EM_CONTA","BOLETO","TRANSFERENCIA","CHEQUE","CREDITO_LOJA","OUTRO"];
 
 function numeroPositivo(valor, nome) {
     const n = Number(valor);
@@ -90,6 +90,11 @@ class CompraService {
             outrasDespesas: numeroNaoNegativo(dados.outrasDespesas, "Outras despesas"),
             observacoes: String(dados.observacoes || "").trim() || null
         });
+    }
+
+    atualizarFormaPagamento(id, empresaId, formaPagamento) {
+        if (!FORMAS.includes(formaPagamento)) throw new Error("Selecione uma forma de pagamento válida.");
+        return compraRepository.atualizarFormaPagamento(id, empresaId, formaPagamento);
     }
 
     cancelar(id, dados) {

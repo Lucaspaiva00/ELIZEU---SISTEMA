@@ -1,4 +1,5 @@
 let orcamentos = [];
+let ultimosVendidosOrcamento = {};
 let clientes = [];
 let produtos = [];
 let servicos = [];
@@ -31,8 +32,19 @@ document.addEventListener("DOMContentLoaded", async () => {
         carregarServicos(),
         carregarOrcamentos()
     ]);
-    restaurarRascunhoCadastroAuxiliar();
+    if (!restaurarRascunhoCadastroAuxiliar()) abrirOrcamentoPeloAssistente();
 });
+
+function abrirOrcamentoPeloAssistente() {
+    const parametros = new URLSearchParams(location.search);
+    if (parametros.get("novo") !== "1" || !window.temPermissao?.("orcamentos.criar")) return;
+    abrirModalOrcamento();
+    const pesquisa = document.getElementById("pesquisaClienteOrcamento");
+    pesquisa.value = parametros.get("cliente")?.slice(0, 120) || "";
+    pesquisa.dispatchEvent(new Event("input", { bubbles: true }));
+    pesquisa.focus();
+    history.replaceState(null, "", location.pathname + location.hash);
+}
 
 window.addEventListener("message", async (evento) => {
     if (evento.origin !== window.location.origin) return;
@@ -73,11 +85,29 @@ window.addEventListener("focus", async () => {
 });
 
 function configurarEventos() {
+    if (window.temPermissao?.("orcamentos.aprovar") && window.temPermissao?.("vendas.faturar")) {
+        document.getElementById("btnSalvarEConcluirOrcamento").style.display = "";
+    }
     const pesquisaCatalogo = document.getElementById("pesquisaCatalogoOrcamento");
     const filtroCatalogo = document.getElementById("filtroTipoCatalogoOrcamento");
 
     pesquisaCatalogo?.addEventListener("input", renderizarCatalogoItensOrcamento);
-    filtroCatalogo?.addEventListener("change", renderizarCatalogoItensOrcamento);
+    filtroCatalogo?.addEventListener("change", async () => {
+        if (!filtroCatalogo.value.endsWith("_RECENTE")) return renderizarCatalogoItensOrcamento();
+        try {
+            const resposta = await get("/orcamentos/catalogo-recentes");
+            if (!resposta?.sucesso) throw new Error(resposta?.mensagem || "Não foi possível consultar os itens vendidos.");
+            ultimosVendidosOrcamento = resposta.recentes;
+            renderizarCatalogoItensOrcamento();
+        } catch (erro) {
+            filtroCatalogo.value = "TODOS";
+            renderizarCatalogoItensOrcamento();
+            mostrarMensagem(erro.message);
+        }
+    });
+    for (const campo of ["faturarAoAprovar", "receberAoAprovar", "aprovarParcelas"]) {
+        document.getElementById(campo).addEventListener("change", configurarConclusaoOrcamento);
+    }
 
     formOrcamento?.addEventListener("input", () => {
         if (modalOrcamento.classList.contains("active")) orcamentoAlterado = true;
@@ -155,6 +185,7 @@ function restaurarRascunhoCadastroAuxiliar() {
     renderizarCustosInternos();
     calcularTotais();
     orcamentoAlterado = true;
+    return true;
 }
 
 async function atualizarCatalogoOrcamento() {
@@ -531,7 +562,7 @@ function renderizarTabelaOrcamentos(lista) {
     lista.forEach((orcamento) => {
         const st = statusOrcamentoInfo(orcamento.status);
         const podeEditar = !["APROVADO", "CANCELADO"].includes(orcamento.status);
-        const podeAprovar = !orcamento.venda && !["APROVADO", "CANCELADO", "REJEITADO", "VENCIDO"].includes(orcamento.status);
+        const podeAprovar = orcamento.itens?.length > 0 && !orcamento.venda && !["APROVADO", "CANCELADO", "REJEITADO", "VENCIDO"].includes(orcamento.status);
         const linha = document.createElement("tr");
         linha.innerHTML = `
             <td><strong>#${String(orcamento.numero).padStart(5, "0")}</strong></td>
@@ -658,7 +689,7 @@ function listarOpcoesCatalogoOrcamento() {
                         produtoId: produto.id,
                         variacaoProdutoId: variacao.id,
                         produto: produto.nome || "Produto sem nome",
-                        codigo: variacao.sku || produto.codigo || "",
+                        codigo: (variacao.padrao ? produto.codigo : variacao.sku || produto.codigo) || "",
                         sku: variacao.sku || "",
                         descricao: [variacao.tamanho, variacao.saida]
                             .filter(Boolean)
@@ -709,6 +740,32 @@ function listarOpcoesCatalogoOrcamento() {
     });
 }
 
+function chaveProdutosFixados() {
+    const usuario = usuarioAtualLocal();
+    return `elian:produtos-fixados:${usuario?.empresaId || ""}:${usuario?.id || ""}`;
+}
+
+function produtosFixados() {
+    try {
+        const itens = JSON.parse(localStorage.getItem(chaveProdutosFixados()) || "[]");
+        return Array.isArray(itens) ? itens.filter(Number.isSafeInteger) : [];
+    } catch {
+        return [];
+    }
+}
+
+function alternarProdutoFixado(id) {
+    const ids = produtosFixados();
+    if (!ids.includes(id) && ids.length >= 5) return mostrarMensagem("Você pode fixar até cinco produtos.");
+    const novos = ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id];
+    try {
+        localStorage.setItem(chaveProdutosFixados(), JSON.stringify(novos));
+        renderizarCatalogoItensOrcamento();
+    } catch {
+        mostrarMensagem("Não foi possível salvar o favorito neste navegador.");
+    }
+}
+
 function obterOpcoesCatalogoFiltradas() {
     const pesquisa = String(
         document.getElementById("pesquisaCatalogoOrcamento")?.value || ""
@@ -718,8 +775,14 @@ function obterOpcoesCatalogoFiltradas() {
 
     const filtro = document.getElementById("filtroTipoCatalogoOrcamento")?.value || "TODOS";
 
-    return listarOpcoesCatalogoOrcamento().filter((opcao) => {
-        if (filtro !== "TODOS" && opcao.tipo !== filtro) return false;
+    const fixados = produtosFixados();
+    const recentes = filtro === "PRODUTO_RECENTE" ? ultimosVendidosOrcamento.produtos || []
+        : filtro === "SERVICO_RECENTE" ? ultimosVendidosOrcamento.servicos || [] : [];
+    const opcoes = listarOpcoesCatalogoOrcamento().filter((opcao) => {
+        if (filtro === "FAVORITOS" && !fixados.includes(opcao.variacaoProdutoId)) return false;
+        if (filtro === "PRODUTO_RECENTE" && !recentes.includes(opcao.variacaoProdutoId)) return false;
+        if (filtro === "SERVICO_RECENTE" && !recentes.includes(opcao.variacaoServicoId)) return false;
+        if (["PRODUTO", "SERVICO"].includes(filtro) && opcao.tipo !== filtro) return false;
 
         if (!pesquisa) return true;
 
@@ -734,6 +797,12 @@ function obterOpcoesCatalogoFiltradas() {
 
         return texto.includes(pesquisa);
     });
+    const ordem = filtro.endsWith("_RECENTE") ? recentes : fixados;
+    const posicao = opcao => {
+        const indice = ordem.indexOf(opcao.variacaoProdutoId ?? opcao.variacaoServicoId);
+        return indice < 0 || (!filtro.endsWith("_RECENTE") && opcao.tipo === "SERVICO") ? Infinity : indice;
+    };
+    return opcoes.sort((a, b) => posicao(a) === posicao(b) ? 0 : posicao(a) - posicao(b));
 }
 
 function itemPendentePorChave(chave) {
@@ -774,6 +843,7 @@ function renderizarCatalogoItensOrcamento() {
         return;
     }
 
+    const fixados = produtosFixados();
     tbody.innerHTML = opcoes.map((opcao) => {
         const selecionado = itemPendentePorChave(opcao.chave);
         const quantidade = Number(selecionado?.quantidade ?? 1);
@@ -792,6 +862,10 @@ function renderizarCatalogoItensOrcamento() {
                 </td>
                 <td>
                     <strong>${escaparHtml(opcao.produto)}</strong>
+                    ${opcao.tipo === "PRODUTO" ? `<button type="button" class="btn btn-light btn-sm"
+                        aria-pressed="${fixados.includes(opcao.variacaoProdutoId)}"
+                        aria-label="${fixados.includes(opcao.variacaoProdutoId) ? "Desafixar" : "Fixar"} ${escaparAtributoCatalogo(opcao.produto)}"
+                        onclick="alternarProdutoFixado(${opcao.variacaoProdutoId})">${fixados.includes(opcao.variacaoProdutoId) ? "★" : "☆"}</button>` : ""}
                     <small class="d-block text-muted">${opcao.tipo === "SERVICO" ? "Serviço" : "Produto"}</small>
                 </td>
                 <td>${escaparHtml(opcao.descricao || "Padrão")}</td>
@@ -1552,21 +1626,23 @@ function calcularTotais() {
 
 }
 
-async function salvarOrcamento() {
+async function salvarOrcamento(concluir = false) {
 
     const eraEdicao = Boolean(orcamentoEditandoId);
 
-    const botao = document.querySelector(
-        "#modalOrcamento .modal-footer .btn-primary"
-    );
+    const botao = document.getElementById("btnSalvarOrcamento");
+    const botaoConcluir = document.getElementById("btnSalvarEConcluirOrcamento");
+    if (botao.disabled) return;
 
     try {
 
         const dados = obterDadosFormulario();
 
         validarOrcamento(dados);
+        if (concluir && !dados.itens.length) throw new Error("Adicione pelo menos um produto ou serviço para concluir a venda.");
 
         botao.disabled = true;
+        botaoConcluir.disabled = true;
 
         botao.innerHTML = `
             <i class="fas fa-spinner fa-spin"></i>
@@ -1606,6 +1682,12 @@ async function salvarOrcamento() {
         fecharModalOrcamento(true);
 
         await carregarOrcamentos();
+        if (concluir && resposta.orcamento?.id) {
+            abrirModalAprovacao(resposta.orcamento.id);
+            document.getElementById("faturarAoAprovar").checked = true;
+            configurarConclusaoOrcamento();
+            return;
+        }
 
         mostrarMensagem(
 
@@ -1628,6 +1710,7 @@ async function salvarOrcamento() {
     } finally {
 
         botao.disabled = false;
+        botaoConcluir.disabled = false;
 
         botao.innerHTML = `
             <i class="fas fa-save"></i>
@@ -1739,13 +1822,7 @@ function validarOrcamento(orcamento) {
 
     }
 
-    if (!orcamento.itens.length) {
 
-        throw new Error(
-            "Adicione pelo menos um produto ou serviço."
-        );
-
-    }
 
     orcamento.custosInternos.forEach((custo, index) => {
         // A descrição do custo é opcional. A categoria já identifica o tipo
@@ -1979,7 +2056,7 @@ async function visualizarOrcamento(id) {
 
     orcamentoVisualizadoId = o.id;
     const podeEditar = !["APROVADO", "CANCELADO"].includes(o.status);
-    const podeAprovar = !o.venda && !["APROVADO", "CANCELADO", "REJEITADO", "VENCIDO"].includes(o.status);
+    const podeAprovar = o.itens?.length > 0 && !o.venda && !["APROVADO", "CANCELADO", "REJEITADO", "VENCIDO"].includes(o.status);
     document.getElementById("btnEditarOrcamentoView").style.display = podeEditar ? "inline-flex" : "none";
     document.getElementById("btnAprovarOrcamentoView").style.display = podeAprovar ? "inline-flex" : "none";
 
@@ -2058,6 +2135,32 @@ function gerarPdfOrcamentoVisualizado() {
 }
 
 
+async function configurarConclusaoOrcamento() {
+    const faturar = document.getElementById("faturarAoAprovar").checked;
+    const receber = document.getElementById("receberAoAprovar");
+    const disponivel = faturar && window.temPermissao?.("contas_receber.receber")
+        && Number(document.getElementById("aprovarParcelas").value) === 1;
+    document.getElementById("recebimentoVendaOrcamento").style.display = disponivel ? "" : "none";
+    if (!disponivel) receber.checked = false;
+    document.getElementById("dadosRecebimentoOrcamento").style.display = receber.checked ? "" : "none";
+    document.getElementById("btnConfirmarAprovacao").textContent = receber.checked
+        ? "Faturar e registrar pagamento" : faturar ? "Aprovar e faturar" : "Aprovar e gerar venda";
+    if (!receber.checked) return;
+
+    const campo = document.getElementById("contaRecebimentoOrcamento");
+    try {
+        const resposta = await get("/contas-financeiras");
+        if (!resposta?.sucesso) throw new Error(resposta?.mensagem || "Não foi possível consultar as contas.");
+        campo.replaceChildren(new Option("Selecione a conta", ""));
+        for (const conta of resposta.contasFinanceiras || []) {
+            if (conta.ativa !== false) campo.add(new Option(conta.nome, conta.id, false, !!conta.padrao));
+        }
+    } catch (erro) {
+        campo.replaceChildren(new Option("Selecione a conta", ""));
+        mostrarMensagem(erro.message);
+    }
+}
+
 function abrirModalAprovacao(id) {
     orcamentoAprovandoId = id;
     const hoje = new Date();
@@ -2068,6 +2171,11 @@ function abrirModalAprovacao(id) {
     document.getElementById("aprovarParcelas").value = 1;
     document.getElementById("aprovarPeriodicidade").value = "MENSAL";
     document.getElementById("aprovarPrimeiroVencimento").value = `${yyyy}-${mm}-${dd}`;
+    document.getElementById("conclusaoVendaOrcamento").style.display = window.temPermissao?.("vendas.faturar") ? "" : "none";
+    document.getElementById("faturarAoAprovar").checked = false;
+    document.getElementById("receberAoAprovar").checked = false;
+    document.getElementById("dataRecebimentoOrcamento").value = `${yyyy}-${mm}-${dd}`;
+    configurarConclusaoOrcamento();
     document.getElementById("modalAprovarOrcamento").classList.add("active");
 }
 
@@ -2079,6 +2187,7 @@ function fecharModalAprovacao() {
 async function confirmarAprovacaoOrcamento() {
     if (!orcamentoAprovandoId) return;
     const botao = document.getElementById("btnConfirmarAprovacao");
+    if (botao.disabled) return;
     const dados = {
         formaPagamento: document.getElementById("aprovarFormaPagamento").value,
         quantidadeParcelas: Number(document.getElementById("aprovarParcelas").value),
@@ -2086,20 +2195,31 @@ async function confirmarAprovacaoOrcamento() {
         primeiroVencimento: document.getElementById("aprovarPrimeiroVencimento").value
     };
     if (!dados.primeiroVencimento) return mostrarMensagem("Informe o primeiro vencimento.");
+    const faturar = document.getElementById("faturarAoAprovar").checked;
+    const receber = faturar && document.getElementById("receberAoAprovar").checked;
+    if (receber) {
+        dados.contaFinanceiraId = Number(document.getElementById("contaRecebimentoOrcamento").value);
+        dados.dataRecebimento = document.getElementById("dataRecebimentoOrcamento").value;
+        if (!dados.contaFinanceiraId || !dados.dataRecebimento) return mostrarMensagem("Informe a conta e a data do recebimento.");
+    }
+    dados.receberAgora = receber;
+    const acao = faturar ? "concluir-venda" : "aprovar";
     try {
         botao.disabled = true;
-        botao.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Aprovando...';
-        const r = await put(`/orcamentos/${orcamentoAprovandoId}/aprovar`, dados);
+        botao.textContent = "Salvando…";
+        const r = await put(`/orcamentos/${orcamentoAprovandoId}/${acao}`, dados);
         if (!r?.sucesso) return mostrarMensagem(r?.mensagem || "Erro ao aprovar orçamento.");
         fecharModalAprovacao();
         await carregarOrcamentos();
-        mostrarMensagem(`Orçamento aprovado. Venda #${String(r.venda?.numero || "").padStart(5, "0")} criada e aguardando faturamento.`);
+        const numero = String(r.venda?.numero || "").padStart(5, "0");
+        const situacao = r.recebida ? "faturada e recebida" : faturar ? "faturada" : "criada e aguardando faturamento";
+        mostrarMensagem(`Venda #${numero} ${situacao}.`);
     } catch (e) {
         console.error(e);
         mostrarMensagem(e.message || "Erro ao aprovar orçamento.");
     } finally {
         botao.disabled = false;
-        botao.innerHTML = '<i class="fas fa-check"></i> Aprovar e gerar venda';
+        botao.textContent = receber ? "Faturar e registrar pagamento" : faturar ? "Aprovar e faturar" : "Aprovar e gerar venda";
     }
 }
 

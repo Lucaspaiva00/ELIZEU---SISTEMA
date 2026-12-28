@@ -79,7 +79,7 @@ class ProdutoService {
 
         if (produtoAtual) return produtoAtual.codigo;
 
-        throw new Error("Informe o código do produto ou marque a geração automática.");
+        return produtoRepository.gerarCodigoAutomatico(dados.empresaId);
     }
 
     prepararDados(dados) {

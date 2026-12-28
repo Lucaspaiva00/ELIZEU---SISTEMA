@@ -175,8 +175,8 @@ class ContaReceberService {
         });
     }
 
-    async receber(id, dados) {
-        await this.buscarPorId(id, dados.empresaId);
+    async receber(id, dados, transacao) {
+        if (!transacao) await this.buscarPorId(id, dados.empresaId);
 
         const valor = Number(dados.valor);
 
@@ -198,7 +198,7 @@ class ContaReceberService {
             valorJuros: numeroNaoNegativo(dados.valorJuros, "Juros"),
             valorMulta: numeroNaoNegativo(dados.valorMulta, "Multa"),
             dataRecebimento: converterData(dados.dataRecebimento) || new Date()
-        });
+        }, transacao);
     }
 
     async cancelar(id, dados) {

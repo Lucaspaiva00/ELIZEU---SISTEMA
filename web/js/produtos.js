@@ -169,7 +169,7 @@ function renderizarTabela(lista) {
 
     lista.forEach((produto) => {
         const quantidadeVariacoes =
-            produto.variacoes?.length || 0;
+            produto.variacoes?.filter(variacao => !variacao.padrao).length || 0;
 
         const linha = document.createElement("tr");
 
@@ -300,7 +300,7 @@ function abrirModalProduto() {
         "#modalProduto .modal-title"
     ).textContent = "Cadastro de Produto";
 
-    adicionarVariacao();
+    renderizarVariacoes();
     renderizarComposicao();
 
     modalProduto.classList.add("active");
@@ -320,6 +320,11 @@ function fecharModalProduto() {
 }
 
 function adicionarVariacao() {
+    if (produtoSimples()) {
+        variacoes = [{ ...dadosProdutoSimples(), padrao: false }];
+        renderizarVariacoes();
+        return;
+    }
     variacoes.push({
         id: null,
         sku: "",
@@ -341,16 +346,30 @@ function adicionarVariacao() {
     renderizarVariacoes();
 }
 
+function produtoSimples() {
+    return variacoes.length === 0 || (variacoes.length === 1 && variacoes[0].padrao);
+}
+
+function dadosProdutoSimples() {
+    return {
+        ...variacoes[0],
+        padrao: true,
+        precoCusto: Number(document.getElementById("custoProdutoSimples").value || 0),
+        precoVenda: Number(document.getElementById("vendaProdutoSimples").value || 0)
+    };
+}
+
 function renderizarVariacoes() {
     const tbody = document.getElementById("tabelaVariacoes");
 
     tbody.innerHTML = "";
 
-    if (!variacoes.length) {
+    document.getElementById("precosProdutoSimples").style.display = produtoSimples() ? "" : "none";
+    if (produtoSimples()) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="8" class="text-center">
-                    Nenhuma variação adicionada.
+                    Produto simples. Informe os preços na aba Dados ou adicione uma variação.
                 </td>
             </tr>
         `;
@@ -372,7 +391,7 @@ function renderizarVariacoes() {
                         'sku',
                         this.value
                     )"
-                    placeholder="SKU">
+                    placeholder="Gerado ao salvar">
             </td>
 
             <td>
@@ -882,8 +901,9 @@ function aplicarCustoComposicaoNasVariacoes() {
         return;
     }
 
-    if (!variacoes.length) {
-        mostrarMensagem("Cadastre ao menos uma variação antes de aplicar o custo base.");
+    if (produtoSimples()) {
+        preencherCampoProduto("custoProdutoSimples", custoBase);
+        mostrarMensagem(`Custo aplicado. Preço de venda sugerido: ${moeda(precoSugerido)}.`);
         return;
     }
 
@@ -1036,7 +1056,8 @@ function obterDadosFormulario() {
                 item.nome ||
                 item.custoUnitario > 0
             ),
-        variacoes: variacoes.map((variacao) => ({
+        variacoes: (produtoSimples() ? [dadosProdutoSimples()] : variacoes).map((variacao) => ({
+            padrao: variacao.padrao === true,
             id: variacao.id || null,
             sku: String(variacao.sku || "").trim(),
             codigoBarras:
@@ -1086,12 +1107,6 @@ function validarProduto(produto) {
 
     if (!produto.categoriaId) {
         throw new Error("Selecione uma categoria.");
-    }
-
-    if (!produto.variacoes.length) {
-        throw new Error(
-            "Cadastre ao menos uma variação."
-        );
     }
 
     if (!Number.isFinite(produto.margemLucroPadrao) || produto.margemLucroPadrao < 0 || produto.margemLucroPadrao >= 100) {
@@ -1165,22 +1180,11 @@ function validarProduto(produto) {
     produto.variacoes.forEach((variacao, index) => {
         const numeroVariacao = index + 1;
 
-        if (!variacao.sku) {
-            throw new Error(
-                `Informe o SKU da variação ${numeroVariacao}.`
-            );
+        const skuNormalizado = variacao.sku.toLowerCase();
+        if (skuNormalizado && skus.has(skuNormalizado)) {
+            throw new Error(`O SKU ${variacao.sku} está repetido.`);
         }
-
-        const skuNormalizado =
-            variacao.sku.toLowerCase();
-
-        if (skus.has(skuNormalizado)) {
-            throw new Error(
-                `O SKU ${variacao.sku} está repetido.`
-            );
-        }
-
-        skus.add(skuNormalizado);
+        if (skuNormalizado) skus.add(skuNormalizado);
 
         if (variacao.precoCusto < 0) {
             throw new Error(
@@ -1314,6 +1318,7 @@ function editarProduto(id) {
     variacoes = (produto.variacoes || []).map(
         (variacao) => ({
             id: variacao.id,
+            padrao: variacao.padrao === true,
             sku: variacao.sku || "",
             codigoBarras:
                 variacao.codigoBarras || "",
@@ -1347,7 +1352,9 @@ function editarProduto(id) {
     if (!variacoes.length) {
         adicionarVariacao();
     } else {
-        renderizarVariacoes();
+        preencherCampoProduto("custoProdutoSimples", produtoSimples() ? variacoes[0]?.precoCusto || 0 : 0);
+    preencherCampoProduto("vendaProdutoSimples", produtoSimples() ? variacoes[0]?.precoVenda || 0 : 0);
+    renderizarVariacoes();
     }
 
     document.querySelector(
@@ -1441,7 +1448,7 @@ function visualizarProduto(id) {
     }
 
     const quantidade =
-        produto.variacoes?.length || 0;
+        produto.variacoes?.filter(variacao => !variacao.padrao).length || 0;
 
     definirTexto(
         "detalheQuantidadeVariacoes",

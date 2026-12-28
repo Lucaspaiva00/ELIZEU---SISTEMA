@@ -280,6 +280,17 @@
         botao.disabled = true;
         const resposta = acrescentarMensagem("Consultando o ERP…");
         try {
+            const comando = normalizar(pergunta).match(/(?:^|\s)(?:abr[ae]r?|abrir|cri[ae]r?|fa(?:ca|z(?:er)?)|registr[ae]r?)\s+(?:(?:um|uma|novo|nova)\s+)*(?:orcamento|venda)(?:\s+para\s+(?:o\s+cliente\s+|a\s+cliente\s+|cliente\s+)?(.+))?/);
+            if (comando && window.temPermissao?.("orcamentos.criar")) {
+                const link = document.createElement("a");
+                const dados = new URLSearchParams({ novo: "1" });
+                if (comando[1]) dados.set("cliente", pergunta.trim().match(/\bpara\s+(?:(?:o|a)\s+)?(?:cliente\s+)?(.+?)[.!?]*$/i)?.[1] || comando[1]);
+                link.href = `orcamentos.html?${dados}`;
+                link.textContent = "Abrir orçamento";
+                resposta.textContent = "Confira o cliente e os itens. Você pode salvar o rascunho ou concluir a venda em Orçamentos.";
+                resposta.append(link);
+                return;
+            }
             const contextoAnterior = contexto;
             resposta.textContent = await responder(pergunta);
             if (contexto && contexto !== contextoAnterior) acrescentarFonte(resposta, contexto.escopo);

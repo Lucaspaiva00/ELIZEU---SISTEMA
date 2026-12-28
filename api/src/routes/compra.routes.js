@@ -8,6 +8,7 @@ router.get("/apoio", auth, autorizar("compras.visualizar"), controller.apoio);
 router.get("/fornecedor/:fornecedorId/resumo", auth, autorizar("compras.visualizar"), controller.resumoFornecedor);
 router.get("/", auth, autorizar("compras.visualizar"), controller.listar);
 router.post("/", auth, autorizar("compras.criar"), controller.criar);
+router.put("/:id/forma-pagamento", auth, autorizar("compras.editar"), controller.atualizarFormaPagamento);
 router.post("/:id/cancelar", auth, autorizar("compras.cancelar"), controller.cancelar);
 router.get("/:id", auth, autorizar("compras.visualizar"), controller.buscarPorId);
 

@@ -38,6 +38,17 @@ class CompraController {
             return res.status(400).json({ sucesso:false, mensagem:e.message });
         }
     }
+    async atualizarFormaPagamento(req, res) {
+        try {
+            const compra = await compraService.atualizarFormaPagamento(
+                Number(req.params.id), req.usuario.empresaId, req.body?.formaPagamento
+            );
+            return res.json({ sucesso: true, compra });
+        } catch (erro) {
+            return res.status(400).json({ sucesso: false, mensagem: erro.message });
+        }
+    }
+
     async cancelar(req,res) {
         try {
             const compra = await compraService.cancelar(req.params.id, {
