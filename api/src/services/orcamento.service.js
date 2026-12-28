@@ -1,3 +1,6 @@
+const prisma = require("../config/prisma");
+const vendaRepository = require("../repositories/venda.repository");
+const contaReceberService = require("./contaReceber.service");
 const orcamentoRepository = require("../repositories/orcamento.repository");
 
 const FORMAS_PAGAMENTO = [
@@ -32,8 +35,8 @@ function converterData(valor) {
 }
 
 class OrcamentoService {
-    validarItens(itens) {
-        if (!Array.isArray(itens) || itens.length === 0) {
+    validarItens(itens, permitirVazio) {
+        if (!Array.isArray(itens) || (!permitirVazio && itens.length === 0)) {
             throw new Error("O orçamento deve possuir ao menos um item.");
         }
 
@@ -105,8 +108,9 @@ class OrcamentoService {
             });
     }
 
-    prepararDados(dados) {
-        this.validarItens(dados.itens);
+    prepararDados(dados, permitirVazio) {
+        this.validarItens(dados.itens, permitirVazio);
+        if (!Number.isSafeInteger(dados.clienteId) || dados.clienteId < 1) throw new Error("Selecione um cliente.");
 
         return {
             ...dados,
@@ -118,7 +122,7 @@ class OrcamentoService {
     }
 
     async criar(dados) {
-        return orcamentoRepository.criar(this.prepararDados(dados));
+        return orcamentoRepository.criar(this.prepararDados(dados, !dados.status || dados.status === "RASCUNHO"));
     }
 
     async listar(empresaId) {
@@ -142,11 +146,10 @@ class OrcamentoService {
             throw new Error("Um orçamento cancelado não pode ser alterado.");
         }
 
-        return orcamentoRepository.atualizar(id, this.prepararDados(dados));
+        return orcamentoRepository.atualizar(id, this.prepararDados(dados, orcamento.status === "RASCUNHO"));
     }
 
-    async aprovar(id, dados) {
-        await this.buscarPorId(id, dados.empresaId);
+    async aprovar(id, dados, transacao) {
 
         if (!FORMAS_PAGAMENTO.includes(dados.formaPagamento)) {
             throw new Error("Forma de pagamento inválida.");
@@ -191,7 +194,42 @@ class OrcamentoService {
             periodicidadeParcelas,
             primeiroVencimento,
             intervaloPersonalizadoDias
-        });
+        }, transacao);
+    }
+
+    async concluirVenda(id, dados) {
+        if (dados.receberAgora !== undefined && typeof dados.receberAgora !== "boolean") {
+            throw new Error("Confirme se o pagamento já foi recebido.");
+        }
+        const receberAgora = dados.receberAgora === true;
+        const contaFinanceiraId = Number(dados.contaFinanceiraId);
+        if (receberAgora && (Number(dados.quantidadeParcelas) !== 1 ||
+            !Number.isSafeInteger(contaFinanceiraId) || contaFinanceiraId < 1 ||
+            !dados.dataRecebimento)) {
+            throw new Error("Para registrar o pagamento agora, informe uma parcela, a conta financeira e a data do recebimento.");
+        }
+
+        return prisma.$transaction(async tx => {
+            const { venda: criada } = await this.aprovar(id, dados, tx);
+            const venda = await vendaRepository.faturar(criada.id, dados, tx);
+            if (receberAgora) {
+                const [titulo] = venda.contasReceber;
+                if (!titulo || venda.contasReceber.length !== 1) throw new Error("Parcela da venda não encontrada.");
+                await contaReceberService.receber(titulo.id, {
+                    empresaId: dados.empresaId,
+                    usuarioId: dados.usuarioId,
+                    contaFinanceiraId,
+                    formaPagamento: dados.formaPagamento,
+                    dataRecebimento: dados.dataRecebimento,
+                    valor: titulo.valorOriginal
+                }, tx);
+            }
+            return { venda: receberAgora ? await vendaRepository.buscarPorId(venda.id, dados.empresaId, tx) : venda, recebida: receberAgora };
+        }, { isolationLevel: "Serializable", maxWait: 5000, timeout: 20000 });
+    }
+
+    catalogoRecentes(empresaId) {
+        return orcamentoRepository.catalogoRecentes(empresaId);
     }
 
     async excluir(id, empresaId) {

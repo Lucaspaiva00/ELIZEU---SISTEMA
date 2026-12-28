@@ -249,8 +249,8 @@ class VendaRepository {
         return vendas.map(enriquecerVenda);
     }
 
-    async buscarPorId(id, empresaId) {
-        const venda = await prisma.venda.findFirst({
+    async buscarPorId(id, empresaId, db = prisma) {
+        const venda = await db.venda.findFirst({
             where: { id, empresaId },
             include: includeVenda()
         });
@@ -290,8 +290,8 @@ class VendaRepository {
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20000 });
     }
 
-    async faturar(id, dados) {
-        return prisma.$transaction(async (tx) => {
+    async faturar(id, dados, transacao) {
+        const executar = async (tx) => {
             const venda = await tx.venda.findFirst({
                 where: { id, empresaId: dados.empresaId },
                 include: includeVenda()
@@ -479,7 +479,8 @@ class VendaRepository {
             });
 
             return enriquecerVenda(vendaFinal);
-        }, {
+        };
+        return transacao ? executar(transacao) : prisma.$transaction(executar, {
             isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
             maxWait: 5000,
             timeout: 15000

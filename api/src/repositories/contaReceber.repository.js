@@ -353,148 +353,146 @@ class ContaReceberRepository {
         });
     }
 
-    async receber(id, dados) {
-        return prisma.$transaction(
-            async (tx) => {
-                const titulo = await tx.contaReceber.findFirst({
+    async receber(id, dados, transacao) {
+        const executar = async (tx) => {
+            const titulo = await tx.contaReceber.findFirst({
+                where: {
+                    id,
+                    empresaId: dados.empresaId
+                }
+            });
+
+            if (!titulo) {
+                throw new Error("Conta a receber não encontrada.");
+            }
+
+            if (titulo.status === "PAGO") {
+                throw new Error("Esta conta já foi recebida integralmente.");
+            }
+
+            if (titulo.status === "CANCELADO") {
+                throw new Error("Uma conta cancelada não pode ser recebida.");
+            }
+
+            let contaFinanceira;
+
+            if (dados.contaFinanceiraId) {
+                contaFinanceira = await tx.contaFinanceira.findFirst({
                     where: {
-                        id,
-                        empresaId: dados.empresaId
+                        id: dados.contaFinanceiraId,
+                        empresaId: dados.empresaId,
+                        ativa: true
                     }
                 });
-
-                if (!titulo) {
-                    throw new Error("Conta a receber não encontrada.");
-                }
-
-                if (titulo.status === "PAGO") {
-                    throw new Error("Esta conta já foi recebida integralmente.");
-                }
-
-                if (titulo.status === "CANCELADO") {
-                    throw new Error("Uma conta cancelada não pode ser recebida.");
-                }
-
-                let contaFinanceira;
-
-                if (dados.contaFinanceiraId) {
-                    contaFinanceira = await tx.contaFinanceira.findFirst({
-                        where: {
-                            id: dados.contaFinanceiraId,
-                            empresaId: dados.empresaId,
-                            ativa: true
-                        }
-                    });
-
-                    if (!contaFinanceira) {
-                        throw new Error("Conta financeira inválida.");
-                    }
-                } else {
-                    contaFinanceira = await tx.contaFinanceira.findFirst({
-                        where: {
-                            empresaId: dados.empresaId,
-                            padrao: true,
-                            ativa: true
-                        },
-                        orderBy: {
-                            id: "asc"
-                        }
-                    });
-                }
 
                 if (!contaFinanceira) {
-                    throw new Error("Nenhuma conta financeira ativa foi encontrada.");
+                    throw new Error("Conta financeira inválida.");
                 }
-
-                const descontoAtualizado = new Prisma.Decimal(titulo.valorDesconto)
-                    .plus(dados.valorDesconto);
-                const jurosAtualizados = new Prisma.Decimal(titulo.valorJuros)
-                    .plus(dados.valorJuros);
-                const multaAtualizada = new Prisma.Decimal(titulo.valorMulta)
-                    .plus(dados.valorMulta);
-                const recebidoAtualizado = new Prisma.Decimal(titulo.valorRecebido)
-                    .plus(dados.valor);
-
-                const valorTotalAtualizado = new Prisma.Decimal(titulo.valorOriginal)
-                    .plus(jurosAtualizados)
-                    .plus(multaAtualizada)
-                    .minus(descontoAtualizado);
-
-                if (valorTotalAtualizado.lessThanOrEqualTo(0)) {
-                    throw new Error("Os descontos não podem zerar ou tornar o título negativo.");
-                }
-
-                if (recebidoAtualizado.greaterThan(valorTotalAtualizado)) {
-                    const saldoDisponivel = valorTotalAtualizado
-                        .minus(titulo.valorRecebido)
-                        .toFixed(2);
-
-                    throw new Error(`O recebimento ultrapassa o saldo atual de R$ ${saldoDisponivel}.`);
-                }
-
-                const totalmentePago = recebidoAtualizado.equals(valorTotalAtualizado);
-                const vencida = titulo.dataVencimento < inicioDoDia(dados.dataRecebimento);
-                const novoStatus = totalmentePago
-                    ? "PAGO"
-                    : vencida
-                        ? "ATRASADO"
-                        : "PARCIAL";
-
-                const formaPagamento = dados.formaPagamento || titulo.formaPagamento;
-
-                const contaReceber = await tx.contaReceber.update({
+            } else {
+                contaFinanceira = await tx.contaFinanceira.findFirst({
                     where: {
-                        id: titulo.id
-                    },
-                    data: {
-                        valorDesconto: descontoAtualizado,
-                        valorJuros: jurosAtualizados,
-                        valorMulta: multaAtualizada,
-                        valorRecebido: recebidoAtualizado,
-                        dataRecebimento: dados.dataRecebimento,
-                        formaPagamento,
-                        status: novoStatus
-                    }
-                });
-
-                const movimentacao = await tx.movimentacaoFinanceira.create({
-                    data: {
                         empresaId: dados.empresaId,
-                        contaFinanceiraId: contaFinanceira.id,
-                        categoriaFinanceiraId: titulo.categoriaFinanceiraId,
-                        centroCustoId: titulo.centroCustoId,
-                        contaReceberId: titulo.id,
-                        criadoPorId: dados.usuarioId,
-                        tipo: "ENTRADA",
-                        origem: "CONTA_RECEBER",
-                        descricao: `Recebimento: ${titulo.descricao}`,
-                        valor: dados.valor,
-                        dataMovimentacao: dados.dataRecebimento,
-                        dataCompetencia: titulo.dataCompetencia,
-                        formaPagamento,
-                        documento: titulo.numeroDocumento,
-                        observacoes: dados.observacoes || null
+                        padrao: true,
+                        ativa: true
+                    },
+                    orderBy: {
+                        id: "asc"
                     }
                 });
-
-                const contaCompleta = await tx.contaReceber.findUnique({
-                    where: {
-                        id: contaReceber.id
-                    },
-                    include: includeContaReceberCompleta()
-                });
-
-                return {
-                    contaReceber: contaCompleta,
-                    movimentacao
-                };
-            },
-            {
-                isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-                maxWait: 5000,
-                timeout: 10000
             }
-        );
+
+            if (!contaFinanceira) {
+                throw new Error("Nenhuma conta financeira ativa foi encontrada.");
+            }
+
+            const descontoAtualizado = new Prisma.Decimal(titulo.valorDesconto)
+                .plus(dados.valorDesconto);
+            const jurosAtualizados = new Prisma.Decimal(titulo.valorJuros)
+                .plus(dados.valorJuros);
+            const multaAtualizada = new Prisma.Decimal(titulo.valorMulta)
+                .plus(dados.valorMulta);
+            const recebidoAtualizado = new Prisma.Decimal(titulo.valorRecebido)
+                .plus(dados.valor);
+
+            const valorTotalAtualizado = new Prisma.Decimal(titulo.valorOriginal)
+                .plus(jurosAtualizados)
+                .plus(multaAtualizada)
+                .minus(descontoAtualizado);
+
+            if (valorTotalAtualizado.lessThanOrEqualTo(0)) {
+                throw new Error("Os descontos não podem zerar ou tornar o título negativo.");
+            }
+
+            if (recebidoAtualizado.greaterThan(valorTotalAtualizado)) {
+                const saldoDisponivel = valorTotalAtualizado
+                    .minus(titulo.valorRecebido)
+                    .toFixed(2);
+
+                throw new Error(`O recebimento ultrapassa o saldo atual de R$ ${saldoDisponivel}.`);
+            }
+
+            const totalmentePago = recebidoAtualizado.equals(valorTotalAtualizado);
+            const vencida = titulo.dataVencimento < inicioDoDia(dados.dataRecebimento);
+            const novoStatus = totalmentePago
+                ? "PAGO"
+                : vencida
+                    ? "ATRASADO"
+                    : "PARCIAL";
+
+            const formaPagamento = dados.formaPagamento || titulo.formaPagamento;
+
+            const contaReceber = await tx.contaReceber.update({
+                where: {
+                    id: titulo.id
+                },
+                data: {
+                    valorDesconto: descontoAtualizado,
+                    valorJuros: jurosAtualizados,
+                    valorMulta: multaAtualizada,
+                    valorRecebido: recebidoAtualizado,
+                    dataRecebimento: dados.dataRecebimento,
+                    formaPagamento,
+                    status: novoStatus
+                }
+            });
+
+            const movimentacao = await tx.movimentacaoFinanceira.create({
+                data: {
+                    empresaId: dados.empresaId,
+                    contaFinanceiraId: contaFinanceira.id,
+                    categoriaFinanceiraId: titulo.categoriaFinanceiraId,
+                    centroCustoId: titulo.centroCustoId,
+                    contaReceberId: titulo.id,
+                    criadoPorId: dados.usuarioId,
+                    tipo: "ENTRADA",
+                    origem: "CONTA_RECEBER",
+                    descricao: `Recebimento: ${titulo.descricao}`,
+                    valor: dados.valor,
+                    dataMovimentacao: dados.dataRecebimento,
+                    dataCompetencia: titulo.dataCompetencia,
+                    formaPagamento,
+                    documento: titulo.numeroDocumento,
+                    observacoes: dados.observacoes || null
+                }
+            });
+
+            const contaCompleta = await tx.contaReceber.findUnique({
+                where: {
+                    id: contaReceber.id
+                },
+                include: includeContaReceberCompleta()
+            });
+
+            return {
+                contaReceber: contaCompleta,
+                movimentacao
+            };
+        };
+        return transacao ? executar(transacao) : prisma.$transaction(executar, {
+            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            maxWait: 5000,
+            timeout: 10000
+        });
     }
 
     async cancelar(id, dados) {

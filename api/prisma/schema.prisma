@@ -505,6 +505,7 @@ model VariacaoProduto {
   produto   Produto @relation(fields: [produtoId], references: [id], onDelete: Cascade)
 
   sku          String  @unique
+  padrao       Boolean @default(false)
   codigoBarras String?
   descricao    String?
   saida        String?

@@ -1,0 +1,1 @@
+ALTER TABLE "VariacaoProduto" ADD COLUMN "padrao" BOOLEAN NOT NULL DEFAULT false;

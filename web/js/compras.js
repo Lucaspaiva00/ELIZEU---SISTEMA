@@ -2,10 +2,12 @@ let compras = [];
 let fornecedoresCompra = [];
 let produtosCompra = [];
 let sequenciaItemCompra = 0;
+let compraEditandoPagamento;
 
 document.addEventListener("DOMContentLoaded", async () => {
   await carregarApoioCompra();
   await carregarCompras();
+  document.getElementById("formEditarPagamentoCompra").addEventListener("submit", salvarPagamentoCompra);
 });
 
 function moedaCompra(v){return Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});}
@@ -66,9 +68,38 @@ function renderizarCompras(){
       <td><strong>${moedaCompra(c.total)}</strong></td>
       <td>${aberto>0?moedaCompra(aberto):'<span class="text-muted">Sem saldo</span>'}</td>
       <td><span class="status-chip ${c.status==="CONFIRMADA"?"status-ok":"status-cancel"}">${c.status==="CONFIRMADA"?"Confirmada":"Cancelada"}</span></td>
-      <td><div class="table-actions">${c.status==="CONFIRMADA"?`<button class="btn btn-danger" title="Cancelar compra" onclick="cancelarCompra(${c.id})"><i class="fas fa-ban"></i></button>`:""}</div></td>
+      <td><div class="table-actions">${window.temPermissao?.("compras.editar") && c.status === "CONFIRMADA" && !c.contasPagar?.some(conta => conta.status === "PAGO" || Number(conta.valorPago) > 0) ? `<button class="btn btn-light" title="Editar pagamento" aria-label="Editar pagamento" onclick="editarPagamentoCompra(${c.id})"><i class="fas fa-pen"></i></button>` : ""}${c.status==="CONFIRMADA"?`<button class="btn btn-danger" title="Cancelar compra" onclick="cancelarCompra(${c.id})"><i class="fas fa-ban"></i></button>`:""}</div></td>
     </tr>`;
   }).join("");
+}
+
+function editarPagamentoCompra(id) {
+  compraEditandoPagamento = compras.find(compra => compra.id === id);
+  if (!compraEditandoPagamento) return;
+  const campo = document.getElementById("novaFormaPagamentoCompra");
+  campo.innerHTML = document.getElementById("compraFormaPagamento").innerHTML;
+  campo.value = compraEditandoPagamento.formaPagamento || "";
+  document.getElementById("erroEditarPagamentoCompra").textContent = "";
+  document.getElementById("editarPagamentoCompra").showModal();
+}
+
+async function salvarPagamentoCompra(evento) {
+  evento.preventDefault();
+  const botao = evento.currentTarget.querySelector("[type=submit]");
+  const status = document.getElementById("erroEditarPagamentoCompra");
+  botao.disabled = true;
+  try {
+    const resposta = await put(`/compras/${compraEditandoPagamento.id}/forma-pagamento`, {
+      formaPagamento: document.getElementById("novaFormaPagamentoCompra").value
+    });
+    if (!resposta?.sucesso) throw new Error(resposta?.mensagem || "Não foi possível alterar a forma de pagamento.");
+    document.getElementById("editarPagamentoCompra").close();
+    await carregarCompras();
+  } catch (erro) {
+    status.textContent = erro.message;
+  } finally {
+    botao.disabled = false;
+  }
 }
 
 function abrirNovaCompra(){
@@ -99,7 +130,7 @@ function opcoesEstoqueCompra() {
       const detalhes = [variacao.sku, variacao.tamanho, variacao.saida, variacao.descricao].filter(Boolean).join(" · ");
       return `<option value="${produto.id}:${variacao.id}" data-custo="${Number(variacao.precoCusto || 0)}">${nome} — ${escCompra(detalhes)} | Estoque: ${Number(variacao.estoqueAtual || 0)}</option>`;
     }).join("");
-    return principal + variacoes;
+    return produto.variacoes?.length === 1 && produto.variacoes[0].padrao ? variacoes : principal + variacoes;
   }).join("");
 }
 

@@ -160,6 +160,8 @@ class OrcamentoRepository {
                 select: { numero: true }
             });
             const numero = Math.max(ultimo?.numero || 0, ultimaVenda?.numero || 0) + 1;
+            const cliente = await tx.cliente.findFirst({ where: { id: dados.clienteId, empresaId: dados.empresaId }, select: { id: true } });
+            if (!cliente) throw new Error("Cliente não encontrado.");
             const custos = await prepararItensComCusto(tx, dados.itens, dados.empresaId, dados.desconto);
             const resumo = calcularResumo(dados, custos.custoItensTotal);
 
@@ -216,6 +218,8 @@ class OrcamentoRepository {
 
     async atualizar(id, dados) {
         return prisma.$transaction(async (tx) => {
+            const cliente = await tx.cliente.findFirst({ where: { id: dados.clienteId, empresaId: dados.empresaId }, select: { id: true } });
+            if (!cliente) throw new Error("Cliente não encontrado.");
             const custos = await prepararItensComCusto(tx, dados.itens, dados.empresaId, dados.desconto);
             const resumo = calcularResumo(dados, custos.custoItensTotal);
 
@@ -254,140 +258,157 @@ class OrcamentoRepository {
         });
     }
 
-    async aprovar(id, dados) {
-        return prisma.$transaction(
-            async (tx) => {
-                const orcamento = await tx.orcamento.findFirst({
-                    where: { id, empresaId: dados.empresaId },
-                    include: {
-                        venda: true,
-                        cliente: true,
-                        itens: {
-                            include: {
-                                variacaoProduto: { include: { produto: true } },
-                                variacaoServico: { include: { servico: true } }
-                            }
+    async aprovar(id, dados, transacao) {
+        const executar = async (tx) => {
+            const orcamento = await tx.orcamento.findFirst({
+                where: { id, empresaId: dados.empresaId },
+                include: {
+                    venda: true,
+                    cliente: true,
+                    itens: {
+                        include: {
+                            variacaoProduto: { include: { produto: true } },
+                            variacaoServico: { include: { servico: true } }
                         }
                     }
-                });
-
-                if (!orcamento) throw new Error("Orçamento não encontrado.");
-                if (orcamento.status === "APROVADO" || orcamento.venda) {
-                    throw new Error("Este orçamento já gerou uma venda.");
                 }
-                if (["CANCELADO", "REJEITADO", "VENCIDO"].includes(orcamento.status)) {
-                    throw new Error(`Não é possível aprovar um orçamento com status ${orcamento.status}.`);
+            });
+
+            if (!orcamento) throw new Error("Orçamento não encontrado.");
+            if (orcamento.status === "APROVADO" || orcamento.venda) {
+                throw new Error("Este orçamento já gerou uma venda.");
+            }
+            if (["CANCELADO", "REJEITADO", "VENCIDO"].includes(orcamento.status)) {
+                throw new Error(`Não é possível aprovar um orçamento com status ${orcamento.status}.`);
+            }
+            if (!orcamento.itens.length) throw new Error("O orçamento não possui itens.");
+            if (Number(orcamento.total) <= 0) throw new Error("O total do orçamento deve ser maior que zero.");
+
+            const numeroVenda = orcamento.numero;
+            const vendaComMesmoNumero = await tx.venda.findFirst({
+                where: { empresaId: dados.empresaId, numero: numeroVenda },
+                select: { id: true }
+            });
+            if (vendaComMesmoNumero) {
+                throw new Error("O número deste orçamento antigo já pertence a outra venda. Crie um novo orçamento com esses itens antes de aprovar.");
+            }
+
+            const venda = await tx.venda.create({
+                data: {
+                    empresaId: dados.empresaId,
+                    numero: numeroVenda,
+                    orcamentoId: orcamento.id,
+                    clienteId: orcamento.clienteId,
+                    criadoPorId: dados.usuarioId,
+                    status: "CONFIRMADA",
+                    subtotal: orcamento.subtotal,
+                    desconto: orcamento.desconto,
+                    frete: orcamento.frete,
+                    outrasDespesas: orcamento.outrasDespesas,
+                    total: orcamento.total,
+                    custosInternos: orcamento.custosInternos || [],
+                    custoItensTotal: orcamento.custoItensTotal,
+                    custoInternoTotal: orcamento.custoInternoTotal,
+                    lucroEstimado: orcamento.lucroEstimado,
+                    formaPagamento: dados.formaPagamento,
+                    quantidadeParcelas: dados.quantidadeParcelas,
+                    periodicidadeParcelas: dados.periodicidadeParcelas,
+                    primeiroVencimento: dados.primeiroVencimento,
+                    observacoes: orcamento.observacoes
                 }
-                if (!orcamento.itens.length) throw new Error("O orçamento não possui itens.");
-                if (Number(orcamento.total) <= 0) throw new Error("O total do orçamento deve ser maior que zero.");
+            });
 
-                const numeroVenda = orcamento.numero;
-                const vendaComMesmoNumero = await tx.venda.findFirst({
-                    where: { empresaId: dados.empresaId, numero: numeroVenda },
-                    select: { id: true }
-                });
-                if (vendaComMesmoNumero) {
-                    throw new Error("O número deste orçamento antigo já pertence a outra venda. Crie um novo orçamento com esses itens antes de aprovar.");
-                }
+            for (const item of orcamento.itens) {
+                if (item.tipo === "SERVICO") {
+                    const variacao = item.variacaoServico;
+                    const servico = variacao?.servico;
 
-                const venda = await tx.venda.create({
-                    data: {
-                        empresaId: dados.empresaId,
-                        numero: numeroVenda,
-                        orcamentoId: orcamento.id,
-                        clienteId: orcamento.clienteId,
-                        criadoPorId: dados.usuarioId,
-                        status: "CONFIRMADA",
-                        subtotal: orcamento.subtotal,
-                        desconto: orcamento.desconto,
-                        frete: orcamento.frete,
-                        outrasDespesas: orcamento.outrasDespesas,
-                        total: orcamento.total,
-                        custosInternos: orcamento.custosInternos || [],
-                        custoItensTotal: orcamento.custoItensTotal,
-                        custoInternoTotal: orcamento.custoInternoTotal,
-                        lucroEstimado: orcamento.lucroEstimado,
-                        formaPagamento: dados.formaPagamento,
-                        quantidadeParcelas: dados.quantidadeParcelas,
-                        periodicidadeParcelas: dados.periodicidadeParcelas,
-                        primeiroVencimento: dados.primeiroVencimento,
-                        observacoes: orcamento.observacoes
-                    }
-                });
-
-                for (const item of orcamento.itens) {
-                    if (item.tipo === "SERVICO") {
-                        const variacao = item.variacaoServico;
-                        const servico = variacao?.servico;
-
-                        if (!variacao || !servico) throw new Error("Serviço do orçamento não encontrado.");
-
-                        await tx.itemVenda.create({
-                            data: {
-                                vendaId: venda.id,
-                                tipo: "SERVICO",
-                                variacaoServicoId: variacao.id,
-                                codigoProduto: servico.codigo,
-                                sku: variacao.codigo,
-                                descricao: variacao.descricao ? `${servico.nome} - ${variacao.descricao}` : servico.nome,
-                                quantidade: item.quantidade,
-                                valorUnitario: item.valorUnitario,
-                                desconto: item.desconto,
-                                total: item.total,
-                                custoUnitario: item.custoUnitario,
-                                observacao: item.observacao || null
-                            }
-                        });
-                        continue;
-                    }
-
-                    const variacao = item.variacaoProduto;
-                    const produto = variacao?.produto;
-
-                    if (!variacao || !produto) throw new Error("Produto do orçamento não encontrado.");
+                    if (!variacao || !servico) throw new Error("Serviço do orçamento não encontrado.");
 
                     await tx.itemVenda.create({
                         data: {
                             vendaId: venda.id,
-                            tipo: "PRODUTO",
-                            variacaoProdutoId: variacao.id,
-                            codigoProduto: produto.codigo,
-                            sku: variacao.sku,
-                            descricao: variacao.descricao ? `${produto.nome} - ${variacao.descricao}` : produto.nome,
+                            tipo: "SERVICO",
+                            variacaoServicoId: variacao.id,
+                            codigoProduto: servico.codigo,
+                            sku: variacao.codigo,
+                            descricao: variacao.descricao ? `${servico.nome} - ${variacao.descricao}` : servico.nome,
                             quantidade: item.quantidade,
                             valorUnitario: item.valorUnitario,
                             desconto: item.desconto,
                             total: item.total,
                             custoUnitario: item.custoUnitario,
-                                observacao: item.observacao || null
+                            observacao: item.observacao || null
                         }
                     });
+                    continue;
                 }
 
-                const orcamentoAprovado = await tx.orcamento.update({
-                    where: { id: orcamento.id },
-                    data: {
-                        status: "APROVADO",
-                        aprovadoEm: new Date(),
-                        aprovadoPorId: dados.usuarioId,
-                        formaPagamento: dados.formaPagamento,
-                        quantidadeParcelas: dados.quantidadeParcelas,
-                        periodicidadeParcelas: dados.periodicidadeParcelas,
-                        intervaloPersonalizadoDias: dados.intervaloPersonalizadoDias,
-                        primeiroVencimento: dados.primeiroVencimento,
-                        motivoStatus: null
-                    },
-                    include: includeOrcamentoCompleto()
-                });
+                const variacao = item.variacaoProduto;
+                const produto = variacao?.produto;
 
-                return { orcamento: orcamentoAprovado, venda };
-            },
-            {
-                isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-                maxWait: 5000,
-                timeout: 15000
+                if (!variacao || !produto) throw new Error("Produto do orçamento não encontrado.");
+
+                await tx.itemVenda.create({
+                    data: {
+                        vendaId: venda.id,
+                        tipo: "PRODUTO",
+                        variacaoProdutoId: variacao.id,
+                        codigoProduto: produto.codigo,
+                        sku: variacao.sku,
+                        descricao: variacao.descricao ? `${produto.nome} - ${variacao.descricao}` : produto.nome,
+                        quantidade: item.quantidade,
+                        valorUnitario: item.valorUnitario,
+                        desconto: item.desconto,
+                        total: item.total,
+                        custoUnitario: item.custoUnitario,
+                            observacao: item.observacao || null
+                    }
+                });
             }
-        );
+
+            const orcamentoAprovado = await tx.orcamento.update({
+                where: { id: orcamento.id },
+                data: {
+                    status: "APROVADO",
+                    aprovadoEm: new Date(),
+                    aprovadoPorId: dados.usuarioId,
+                    formaPagamento: dados.formaPagamento,
+                    quantidadeParcelas: dados.quantidadeParcelas,
+                    periodicidadeParcelas: dados.periodicidadeParcelas,
+                    intervaloPersonalizadoDias: dados.intervaloPersonalizadoDias,
+                    primeiroVencimento: dados.primeiroVencimento,
+                    motivoStatus: null
+                },
+                include: includeOrcamentoCompleto()
+            });
+
+            return { orcamento: orcamentoAprovado, venda };
+        };
+        return transacao ? executar(transacao) : prisma.$transaction(executar, {
+            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            maxWait: 5000,
+            timeout: 15000
+        });
+    }
+
+    async catalogoRecentes(empresaId) {
+        const where = { venda: { empresaId, status: "FATURADA" } };
+        const orderBy = [{ venda: { dataVenda: "desc" } }, { id: "desc" }];
+        const [produtos, servicos] = await Promise.all([
+            prisma.itemVenda.findMany({
+                where: { ...where, tipo: "PRODUTO", variacaoProduto: { ativo: true, produto: { ativo: true } } },
+                orderBy, distinct: ["variacaoProdutoId"], take: 30, select: { variacaoProdutoId: true }
+            }),
+            prisma.itemVenda.findMany({
+                where: { ...where, tipo: "SERVICO", variacaoServico: { ativo: true, servico: { ativo: true } } },
+                orderBy, distinct: ["variacaoServicoId"], take: 30, select: { variacaoServicoId: true }
+            })
+        ]);
+        return {
+            produtos: produtos.map(item => item.variacaoProdutoId),
+            servicos: servicos.map(item => item.variacaoServicoId)
+        };
     }
 
     async excluir(id, empresaId) {

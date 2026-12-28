@@ -78,7 +78,7 @@
             <div class="finance-box">
               <label class="inline-check"><input id="compraGerarFinanceiro" type="checkbox" checked onchange="alternarFinanceiroCompra()"> Gerar contas a pagar automaticamente</label>
               <div id="camposFinanceiroCompra" class="modal-fields-3">
-                <div class="form-group"><label>Forma de pagamento</label><select id="compraFormaPagamento" class="form-control"><option value="">Não informada</option><option value="PIX">Pix</option><option value="BOLETO">Boleto</option><option value="TRANSFERENCIA">Transferência</option><option value="DINHEIRO">Dinheiro</option><option value="CARTAO_CREDITO">Cartão de crédito</option><option value="CARTAO_DEBITO">Cartão de débito</option><option value="CHEQUE">Cheque</option><option value="OUTRO">Outro</option></select></div>
+                <div class="form-group"><label>Forma de pagamento</label><select id="compraFormaPagamento" class="form-control"><option value="">Não informada</option><option value="PIX">Pix</option><option value="BOLETO">Boleto</option><option value="TRANSFERENCIA">Transferência</option><option value="DINHEIRO">Dinheiro</option><option value="CARTAO_CREDITO">Cartão de crédito</option><option value="CARTAO_DEBITO">Cartão de débito</option><option value="DEBITO_EM_CONTA">Débito em conta</option><option value="CHEQUE">Cheque</option><option value="OUTRO">Outro</option></select></div>
                 <div class="form-group"><label>Parcelas</label><input id="compraParcelas" type="number" min="1" max="60" value="1" class="form-control"></div>
                 <div class="form-group"><label>Primeiro vencimento</label><input id="compraVencimento" type="date" class="form-control"></div>
               </div>
@@ -90,8 +90,18 @@
         </div>
       </div>
     </section>
+    <dialog id="editarPagamentoCompra" aria-labelledby="tituloEditarCompra" style="margin:auto;padding:24px;border:0;border-radius:12px;width:min(420px,94vw)">
+      <form id="formEditarPagamentoCompra">
+        <h2 id="tituloEditarCompra">Editar forma de pagamento</h2>
+        <label for="novaFormaPagamentoCompra">Forma de pagamento</label>
+        <select id="novaFormaPagamentoCompra" class="form-control" required></select>
+        <p id="erroEditarPagamentoCompra" role="status"></p>
+        <button type="button" class="btn btn-light" onclick="this.closest('dialog').close()">Fechar</button>
+        <button type="submit" class="btn btn-primary">Salvar</button>
+      </form>
+    </dialog>
   </main>
 </div>
-<script src="../js/layout.js"></script><script src="../js/api.js"></script><script src="../js/utils.js"></script><script src="../js/app.js"></script><script src="../js/menu.js"></script><script src="../js/compras.js?v=variacoes-1"></script>
+<script src="../js/layout.js"></script><script src="../js/api.js"></script><script src="../js/utils.js"></script><script src="../js/app.js"></script><script src="../js/menu.js"></script><script src="../js/compras.js?v=editar-pagamento"></script>
 </body>
 </html>

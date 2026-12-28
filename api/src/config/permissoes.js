@@ -51,6 +51,7 @@ const GRUPOS_PERMISSOES = [
         permissoes: [
             { chave: "compras.visualizar", nome: "Visualizar compras" },
             { chave: "compras.criar", nome: "Registrar compras" },
+            { chave: "compras.editar", nome: "Editar forma de pagamento de compras" },
             { chave: "compras.cancelar", nome: "Cancelar compras" }
         ]
     },
@@ -188,6 +189,7 @@ const PERFIS_PADRAO = {
         "movimentacoes.estornar",
         "financeiro.configurar",
         "compras.cancelar",
+        "compras.editar",
         "compras.criar",
         "compras.visualizar",
         "fornecedores.excluir",
@@ -301,6 +303,7 @@ function normalizarPermissoes(permissoes) {
         "fornecedores.editar": ["fornecedores.visualizar"],
         "fornecedores.excluir": ["fornecedores.visualizar"],
         "compras.criar": ["compras.visualizar", "fornecedores.visualizar", "produtos.visualizar"],
+        "compras.editar": ["compras.visualizar"],
         "compras.cancelar": ["compras.visualizar"],
         "categorias.gerenciar": ["categorias.visualizar"],
         "produtos.criar": ["produtos.visualizar"],

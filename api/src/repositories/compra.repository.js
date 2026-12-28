@@ -149,7 +149,8 @@ class CompraRepository {
                     custoMedio: true,
                     variacoes: {
                         where: { ativo: true },
-                        select: { id: true, sku: true, descricao: true, tamanho: true, saida: true, estoqueAtual: true, precoCusto: true },
+                        select: { id: true, sku: true,
+                        padrao: true, descricao: true, tamanho: true, saida: true, estoqueAtual: true, precoCusto: true },
                         orderBy: { sku: "asc" }
                     }
                 },
@@ -309,6 +310,24 @@ class CompraRepository {
                 }
             });
         }, { timeout: 20000, isolationLevel: "Serializable" });
+    }
+
+    async atualizarFormaPagamento(id, empresaId, formaPagamento) {
+        return prisma.$transaction(async tx => {
+            const compra = await tx.compra.findFirst({
+                where: { id, empresaId, status: "CONFIRMADA" },
+                include: { contasPagar: { select: { status: true, valorPago: true } } }
+            });
+            if (!compra) throw new Error("Compra confirmada não encontrada.");
+            if (compra.contasPagar.some(conta => conta.status === "PAGO" || Number(conta.valorPago) > 0)) {
+                throw new Error("A compra já tem pagamento registrado.");
+            }
+            await tx.contaPagar.updateMany({
+                where: { empresaId, compraId: id, status: { in: ["PENDENTE", "ATRASADO"] } },
+                data: { formaPagamento }
+            });
+            return tx.compra.update({ where: { id }, data: { formaPagamento } });
+        }, { isolationLevel: "Serializable" });
     }
 
     async cancelar(id, empresaId, usuarioId, motivo) {
